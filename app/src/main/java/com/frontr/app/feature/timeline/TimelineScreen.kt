@@ -102,6 +102,9 @@ import com.frontr.app.data.settings.SettingsStore
 import com.frontr.app.core.model.Post
 import com.frontr.app.feature.media.MediaViewer
 import com.frontr.app.ui.component.PostCard
+import com.frontr.app.ui.component.FoldedPost
+import com.frontr.app.data.mute.MutedWordStore
+import com.frontr.app.data.mute.mutedWordIn
 import com.frontr.app.ui.icon.FrontrIcons
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -139,6 +142,8 @@ fun TimelineScreen(
     }
     val settingsStore: SettingsStore = koinInject()
     val settings by settingsStore.settings.collectAsState()
+    val mutedWords by koinInject<MutedWordStore>().items.collectAsState()
+    var revealed by remember { mutableStateOf(setOf<String>()) }
     // A post is read once it has gone past the top of the screen (MarkSeenPassed below).
     val marks: ReadMarks = koinInject()
     val readIds by marks.read.collectAsState()
@@ -454,6 +459,23 @@ fun TimelineScreen(
                     }
 
                     items(state.posts, key = { it.id }) { post ->
+                        // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/timeline/TimelineScreen.kt#TimelineScreen
+                        // not ported: alert, showFeed, TimelineScreen (the screen is this file; only the post row is changed)
+                        val mutedWord = remember(post, mutedWords) {
+                            mutedWordIn(
+                                mutedWords,
+                                listOfNotNull(
+                                    post.text, post.quoted?.text, post.card?.title, post.card?.description,
+                                    post.authorName, post.authorHandle, post.relatedHandle
+                                ) + post.links
+                            )
+                        }
+                        if (mutedWord != null && post.id !in revealed) {
+                            Box(Modifier.animateItem()) {
+                                FoldedPost(mutedWord, onShow = { revealed = revealed + post.id })
+                            }
+                            return@items
+                        }
                         PostCard(
                             post = post,
                             // Unknown until the file is read, and unknown

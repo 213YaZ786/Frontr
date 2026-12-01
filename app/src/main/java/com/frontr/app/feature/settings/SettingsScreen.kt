@@ -98,8 +98,12 @@ import com.frontr.app.ui.theme.TEXT_SCALES
 import com.frontr.app.ui.theme.textScaleLabel
 import kotlin.math.roundToInt
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
+import androidx.compose.ui.res.pluralStringResource
+import com.frontr.app.data.mute.MutedWordStore
+import com.frontr.app.ui.component.MutedWordsDialog
 
-private enum class OpenDialog { NONE, THEME, TEXT_SIZE, KEEP, FREQUENCY, CLEAR, START_TAB, AUTO_DOWNLOAD, UPDATES, LAUNCH_REFRESH }
+private enum class OpenDialog { NONE, THEME, TEXT_SIZE, KEEP, FREQUENCY, CLEAR, START_TAB, AUTO_DOWNLOAD, UPDATES, LAUNCH_REFRESH, MUTED_WORDS }
 
 /**
  * The groups of settings: one page after another on a phone, a list and the chosen one's page on a wide window.
@@ -241,6 +245,9 @@ fun SettingsScreen(
     val haptics = rememberHaptics()
     // The guide's tile says how many steps are left, read from the system as the guide reads them.
     val setup = rememberSetupTiles()
+    val mutedStore: MutedWordStore = koinInject()
+    val mutedWords by mutedStore.items.collectAsState()
+    val mutedCount = if (mutedWords.isEmpty()) "None" else pluralStringResource(R.plurals.muted_words, mutedWords.size, mutedWords.size)
     val topBarScroll = TopAppBarDefaults.enterAlwaysScrollBehavior()
     val statusTop = WindowInsets.statusBars.getTop(LocalDensity.current)
 
@@ -477,6 +484,13 @@ fun SettingsScreen(
                         "links. Sharing a link to Frontr works either way."
                 },
                 onClick = { openLinkSettings(context) }
+            ),
+            // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#SettingsScreen
+            // not ported: SettingsScreen (the screen is this file; only Reading's tile and its dialog are added)
+            SettingsActionTile(
+                id = "mutedWords", name = "Muted words", title = "Muted words", icon = FrontrIcons.VisibilityOff,
+                value = mutedCount, summary = mutedCount,
+                onClick = { dialog = OpenDialog.MUTED_WORDS }
             )
         ),
         BACKGROUND to listOf(
@@ -640,6 +654,11 @@ fun SettingsScreen(
     }
 
     when (dialog) {
+        OpenDialog.MUTED_WORDS -> MutedWordsDialog(
+            store = mutedStore,
+            timerIcon = SettingsIcons.Timer,
+            onDismiss = { dialog = OpenDialog.NONE }
+        )
         OpenDialog.LAUNCH_REFRESH -> RefreshDialog(
             selected = settings.launchRefresh,
             onPick = viewModel::setSyncFrequency,

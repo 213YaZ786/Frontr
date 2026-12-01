@@ -20,6 +20,7 @@ import com.frontr.app.data.accounts.AccountStore
 import com.frontr.app.data.cache.FeedCache
 import com.frontr.app.data.repository.FeedRepository
 import com.frontr.app.data.repository.TimelineRepository
+import com.frontr.app.data.mute.MutedWordStore
 import com.frontr.app.data.read.FeedPlaces
 import com.frontr.app.data.read.ReadMarks
 import com.frontr.app.data.settings.SettingsStore
@@ -65,6 +66,7 @@ val appModule = module {
     single { MediaDownloader(androidContext(), get(named("appScope"))) { file -> file } }
     single { OfflineMedia(androidContext()) }
     single { ReadMarks(androidContext()) }
+    single { MutedWordStore(androidContext().filesDir) }
     single { FeedPlaces(androidContext().filesDir) }
     single { MediaSavingNotice(androidContext(), get(named("appScope"))) }
     single { AutoMediaDownloader(get(), get(), get(), get(), get(), get()) }

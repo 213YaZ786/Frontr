@@ -55,6 +55,9 @@ import com.frontr.app.ui.component.ErrorPanel
 import com.frontr.app.ui.component.LocalDockPadding
 import com.frontr.app.ui.component.LocalInlinePlaying
 import com.frontr.app.ui.component.PostCard
+import com.frontr.app.ui.component.FoldedPost
+import com.frontr.app.data.mute.MutedWordStore
+import com.frontr.app.data.mute.mutedWordIn
 import com.frontr.app.ui.component.PullRevealBox
 import com.frontr.app.ui.component.rememberInlineTarget
 import org.koin.androidx.compose.koinViewModel
@@ -109,6 +112,8 @@ fun FeedScreen(
     val downloader: MediaDownloader = koinInject()
     val settingsStore: SettingsStore = koinInject()
     val settings by settingsStore.settings.collectAsState()
+    val mutedWords by koinInject<MutedWordStore>().items.collectAsState()
+    var revealed by remember { mutableStateOf(setOf<String>()) }
     val listState = rememberLazyListState()
     // Post id, attachments, start index. The id is what lets the viewer find
     // a saved copy, and it is empty for the avatar, which belongs to no post.
@@ -244,6 +249,23 @@ fun FeedScreen(
             if (shown.isEmpty()) return@LazyColumn
 
             items(shown, key = { it.id }) { post ->
+                // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/feed/FeedScreen.kt#FeedScreen
+                // not ported: FeedScreen (the screen is this file; only the post row is changed)
+                val mutedWord = remember(post, mutedWords) {
+                    mutedWordIn(
+                        mutedWords,
+                        listOfNotNull(
+                            post.text, post.quoted?.text, post.card?.title, post.card?.description,
+                            post.authorName, post.authorHandle, post.relatedHandle
+                        ) + post.links
+                    )
+                }
+                if (mutedWord != null && post.id !in revealed) {
+                    Box(Modifier.padding(horizontal = readable).animateItem()) {
+                        FoldedPost(mutedWord, onShow = { revealed = revealed + post.id })
+                    }
+                    return@items
+                }
                 PostCard(
                     post = post,
                     onClick = { onOpenPost(post) },
