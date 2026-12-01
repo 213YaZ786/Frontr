@@ -116,6 +116,47 @@ private val SUBREDDITS = SettingsSection("list", "Subreddits", FrontrIcons.Perso
 private val SUPPORT = SettingsSection("support", "Support", SettingsIcons.Warning)
 private val ABOUT = SettingsSection("about", "About", FrontrIcons.Info)
 private val SECTIONS = listOf(APPEARANCE, MEDIA, READING, BACKGROUND, STORAGE, SUBREDDITS, SUPPORT, ABOUT)
+
+// Reading's switch, a function of its own: SettingsScreen is already at the limit of what Robolectric's
+// instrumentation can rewrite. Its tile is built as the switches in SettingsScreen's own map.
+// https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#SettingsScreen
+private fun keepPlaceTile(checked: Boolean, onChange: (Boolean) -> Unit) = SettingsSwitchTile(
+    id = "keepPlace", name = "Keep my place", title = "Keep my place", icon = FrontrIcons.Bookmark,
+    summary = "Home opens where you left it.",
+    checked = checked, onChange = onChange
+)
+
+// Appearance's switches, moved out of SettingsScreen unchanged for the same reason.
+// https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#SettingsScreen
+// not ported: askForDownloadNotifications, onNotifyChange, SettingsScreen (stay in SettingsScreen below, not Appearance's switches)
+private fun appearanceTiles(settings: com.frontr.app.data.settings.Settings, viewModel: SettingsViewModel) = listOf(
+    SettingsSwitchTile(
+        id = "black", name = "Pure black", title = "Pure black", icon = SettingsIcons.Night,
+        summary = "Deeper blacks in dark mode. Easier on the battery with OLED screens.",
+        checked = settings.pureBlack, enabled = settings.themeMode != ThemeMode.LIGHT,
+        onChange = viewModel::setPureBlack
+    ),
+    SettingsSwitchTile(
+        id = "glass", name = "Glass effects", title = "Glass effects", icon = SettingsIcons.AutoAwesome,
+        summary = "Zones and floating buttons in liquid glass, over a soft light in your wallpaper's colours.",
+        checked = settings.glass, onChange = viewModel::setGlass
+    ),
+    SettingsSwitchTile(
+        id = "counts", name = "Counts", title = "Show counts", icon = FrontrIcons.Heart,
+        summary = "Comments and votes under each post.",
+        checked = settings.showCounts, onChange = viewModel::setShowCounts
+    ),
+    SettingsSwitchTile(
+        id = "compact", name = "Compact posts", title = "Compact posts", icon = SettingsIcons.GridView,
+        summary = "Tighter spacing, smaller avatars and shorter pictures. More posts on screen.",
+        checked = settings.compactPosts, onChange = viewModel::setCompactPosts
+    ),
+    SettingsSwitchTile(
+        id = "square", name = "Square avatars", title = "Square avatars", icon = FrontrIcons.Person,
+        summary = "Rounded squares instead of circles.",
+        checked = settings.squareAvatars, onChange = viewModel::setSquareAvatars
+    )
+)
 // not ported: PRIVACY (LinkedOut's browsing data section: Frontr has no cookie clearing to offer)
 // not ported: SOURCES (MTGA's sources section: Frontr reads reddit.com alone, there is nothing to choose)
 
@@ -319,34 +360,7 @@ fun SettingsScreen(
     }
 
     val tiles: Map<SettingsSection, List<SettingsSwitchTile>> = mapOf(
-        APPEARANCE to listOf(
-            SettingsSwitchTile(
-                id = "black", name = "Pure black", title = "Pure black", icon = SettingsIcons.Night,
-                summary = "Deeper blacks in dark mode. Easier on the battery with OLED screens.",
-                checked = settings.pureBlack, enabled = settings.themeMode != ThemeMode.LIGHT,
-                onChange = viewModel::setPureBlack
-            ),
-            SettingsSwitchTile(
-                id = "glass", name = "Glass effects", title = "Glass effects", icon = SettingsIcons.AutoAwesome,
-                summary = "Zones and floating buttons in liquid glass, over a soft light in your wallpaper's colours.",
-                checked = settings.glass, onChange = viewModel::setGlass
-            ),
-            SettingsSwitchTile(
-                id = "counts", name = "Counts", title = "Show counts", icon = FrontrIcons.Heart,
-                summary = "Comments and votes under each post.",
-                checked = settings.showCounts, onChange = viewModel::setShowCounts
-            ),
-            SettingsSwitchTile(
-                id = "compact", name = "Compact posts", title = "Compact posts", icon = SettingsIcons.GridView,
-                summary = "Tighter spacing, smaller avatars and shorter pictures. More posts on screen.",
-                checked = settings.compactPosts, onChange = viewModel::setCompactPosts
-            ),
-            SettingsSwitchTile(
-                id = "square", name = "Square avatars", title = "Square avatars", icon = FrontrIcons.Person,
-                summary = "Rounded squares instead of circles.",
-                checked = settings.squareAvatars, onChange = viewModel::setSquareAvatars
-            )
-        ),
+        APPEARANCE to appearanceTiles(settings, viewModel),
         MEDIA to listOf(
             SettingsSwitchTile(
                 id = "mediaWifi", name = "Media on Wi-Fi", title = "Media on Wi-Fi only", icon = SettingsIcons.Wifi,
@@ -364,6 +378,9 @@ fun SettingsScreen(
                 summary = "Sound stays off until you tap the speaker.",
                 checked = settings.startMuted, onChange = viewModel::setStartMuted
             )
+        ),
+        READING to listOf(
+            keepPlaceTile(settings.keepPlace, viewModel::setKeepPlace)
         ),
         BACKGROUND to listOf(
             SettingsSwitchTile(

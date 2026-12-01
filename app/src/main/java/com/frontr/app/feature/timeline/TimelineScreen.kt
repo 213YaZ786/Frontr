@@ -59,7 +59,12 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.res.pluralStringResource
+import com.frontr.app.R
+import com.frontr.app.data.read.FeedPlaces
+import com.frontr.app.ui.component.MarkSeenPassed
+import com.frontr.app.ui.component.rememberKeptPlace
+import com.frontr.app.ui.component.unreadAbove
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.FilledTonalIconButton
@@ -141,7 +146,20 @@ fun TimelineScreen(
     val downloader: MediaDownloader = koinInject()
     val settingsStore: SettingsStore = koinInject()
     val settings by settingsStore.settings.collectAsState()
-    val listState = rememberLazyListState()
+    // The list opens where it was left: the kit's rememberKeptPlace (LazyListState.requestScrollToItem inside), one
+    // place per feed (the shown folder, "" for All), the posts' ids and times built once per list of posts. Liked and
+    // Archived keep none.
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation/src/commonMain/kotlin/androidx/compose/foundation/lazy/LazyListState.kt#requestScrollToItem
+    val postIds = remember(state.posts) { state.posts.map { it.id } }
+    val postTimes = remember(state.posts) { state.posts.map { it.publishedAtMillis } }
+    val listState = rememberKeptPlace(
+        feed = state.folder.takeIf { special == null } ?: "",
+        ids = postIds,
+        times = postTimes,
+        header = 1,
+        places = koinInject<FeedPlaces>(),
+        enabled = settings.keepPlace && special == null
+    )
 
     val scope = rememberCoroutineScope()
     var viewing by remember { mutableStateOf<Pair<Post, Int>?>(null) }
@@ -378,15 +396,10 @@ fun TimelineScreen(
                 // subtracting it.
                 val headerCount = 1
 
-                LaunchedEffect(listState, state.posts, headerCount) {
-                    snapshotFlow { listState.firstVisibleItemIndex }
-                        .collect { first ->
-                            val past = first - headerCount
-                            if (past > 0) {
-                                marks.markRead(state.posts.take(past).map { it.id })
-                            }
-                        }
-                }
+                // Only the posts that were seen and are passed are marked read: a kept place or the way back to the
+                // top jumps over posts that stay unread.
+                // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/view/com/util/List.tsx#onItemSeen
+                MarkSeenPassed(state = listState, ids = postIds, header = headerCount, mark = { ids -> scope.launch { marks.markRead(ids) } })
                 LazyColumn(
                     state = listState,
                     // Horizontal padding rather than a narrower list, so a
@@ -451,9 +464,12 @@ fun TimelineScreen(
                 val showBackToTop by remember {
                     derivedStateOf { listState.firstVisibleItemIndex >= BACK_TO_TOP_AFTER }
                 }
+                val newAbove = unreadAbove(listState, postIds, 1) { marksReady && it !in readIds }
                 ScrollUpButton(
-                    visible = showBackToTop,
+                    visible = showBackToTop || newAbove > 0,
                     icon = FrontrIcons.ArrowUp,
+                    text = if (newAbove > 0) pluralStringResource(R.plurals.new_above, newAbove, newAbove) else null,
+                    label = if (newAbove > 0) pluralStringResource(R.plurals.new_above_label, newAbove, newAbove) else "Back to the top",
                     onClick = { scope.launch { listState.animateScrollToItem(0) } },
                     modifier = Modifier
                         .align(Alignment.BottomEnd)

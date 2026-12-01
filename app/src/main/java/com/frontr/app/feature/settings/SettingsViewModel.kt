@@ -150,6 +150,10 @@ class SettingsViewModel(
 
     fun setShowCounts(enabled: Boolean) = store.update { it.copy(showCounts = enabled) }
 
+    // A switch setter like setShowCounts beside it
+    // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/settings/SettingsViewModel.kt#setShowCounts
+    fun setKeepPlace(enabled: Boolean) = store.update { it.copy(keepPlace = enabled) }
+
     fun setTextScale(scale: Float) = store.update { it.copy(textScale = scale) }
 
     fun setCompactPosts(enabled: Boolean) = store.update { it.copy(compactPosts = enabled) }

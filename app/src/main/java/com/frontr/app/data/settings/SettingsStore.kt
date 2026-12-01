@@ -51,6 +51,8 @@ data class Settings(
     val glass: Boolean = true,
     /** Reply, repost, like and view counts under posts. */
     val showCounts: Boolean = true,
+    /** Home opens where it was left; the posts that arrived above wait, counted. */
+    val keepPlace: Boolean = true,
     /** Multiplier on every text style, one of the steps in ui.theme.TEXT_SCALES. */
     val textScale: Float = 1f,
     val compactPosts: Boolean = false,
