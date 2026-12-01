@@ -29,6 +29,19 @@ class RedditLinkTest {
         assertNull(RedditLink.parse("r/Android"))
     }
 
+    // Same as subUrl's test, for a user: https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/core/link/RedditLink.kt#subUrl
+    @Test
+    fun `builds a user page and refuses a name Reddit never gives`() {
+        assertEquals("https://www.reddit.com/user/pixelfan/", RedditLink.userUrl("pixelfan"))
+        assertEquals("https://www.reddit.com/user/a-b_9/", RedditLink.userUrl("a-b_9"))
+        assertNull(RedditLink.userUrl("ab"))
+        assertNull(RedditLink.userUrl("a".repeat(21)))
+        assertNull(RedditLink.userUrl("bad/name"))
+        assertNull(RedditLink.userUrl("na me"))
+        assertNull(RedditLink.userUrl("name?x=1"))
+        assertNull(RedditLink.userUrl(""))
+    }
+
     @Test
     fun `builds the addresses it opens and shares`() {
         assertEquals("https://www.reddit.com/r/android/", RedditLink.subUrl("android"))

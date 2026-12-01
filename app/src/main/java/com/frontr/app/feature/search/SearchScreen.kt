@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.frontr.app.ui.component.BarTitle
+import com.frontr.app.ui.component.PageGutter
 import com.frontr.app.ui.component.FloatingTopBar
 import androidx.compose.material3.TopAppBarDefaults
 import com.frontr.app.ui.component.plus
@@ -19,6 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.frontr.app.ui.component.pageCanScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -35,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.frontr.app.core.link.RedditLink
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
@@ -89,8 +93,10 @@ fun SearchScreen(
         )
     }
 
-    // The bar folds away going down and returns going up, the list full screen.
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    // The bar folds away going down and returns only at the list's top, the list full screen.
+    // Ported from https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#exitUntilCollapsedScrollBehavior
+    val listState = rememberLazyListState()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(canScroll = { pageCanScroll(listState) })
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         // The page's ground is painted under the whole app, see MainActivity.
@@ -108,17 +114,23 @@ fun SearchScreen(
             )
         }
     ) { padding ->
+        // One line, only for a state (requests.md point 42): nothing saved, or no match; the count is in the field.
         val hint = when {
             !state.loaded -> null
-            state.savedCount == 0 -> "Nothing saved yet. Posts you read are kept here and can be searched offline."
-            typed.isBlank() -> "Search through " + pluralStringResource(R.plurals.posts_saved, state.savedCount, state.savedCount.toString()) +
-                " on this phone, offline. " +
-                "Words can be in any order."
-            state.results.isEmpty() -> "No saved post matches."
+            state.savedCount == 0 -> "Nothing saved yet"
+            typed.isBlank() -> null
+            state.results.isEmpty() -> "No saved post matches"
             else -> null
         }
+        val placeholder = if (state.loaded && state.savedCount > 0) {
+            pluralStringResource(
+                R.plurals.search_saved_posts, state.savedCount,
+                java.text.NumberFormat.getIntegerInstance().format(state.savedCount)
+            )
+        } else "Search saved posts"
 
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             // Horizontal padding rather than a narrower list, so a drag in
             // the margins of a wide window scrolls too.
@@ -132,7 +144,7 @@ fun SearchScreen(
                 GlassSearchField(
                     value = typed,
                     onValueChange = viewModel::setQuery,
-                    placeholder = "Search saved posts",
+                    placeholder = placeholder,
                     trailingIcon = {
                         // Clear fades and widens in once something is typed.
                         AnimatedVisibility(
@@ -150,11 +162,11 @@ fun SearchScreen(
                     focusRequester = focusRequester,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
+                        .padding(horizontal = PageGutter)
                 )
             }
 
-            // The hint, or the count of results, under the field.
+            // The hint, or the count of results, under the field, placed with animateItem as the posts are.
             if (hint != null || state.results.isNotEmpty()) {
                 item(key = "status") {
                     if (hint != null) {
@@ -163,14 +175,14 @@ fun SearchScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth().padding(32.dp)
+                            modifier = Modifier.fillMaxWidth().padding(32.dp).animateItem()
                         )
                     } else {
                         Text(
                             if (state.results.size == 1) "1 post" else "${state.results.size} posts",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                            modifier = Modifier.padding(horizontal = PageGutter, vertical = 8.dp).animateItem()
                         )
                     }
                 }
@@ -184,6 +196,7 @@ fun SearchScreen(
                         onOpenPost(post)
                     },
                     onOpenProfile = onOpenFeed,
+                    onOpenUser = { name -> RedditLink.userUrl(name)?.let(uriHandler::openUri) },
                     onOpenLink = { uriHandler.openUri(it) },
                     onDownload = { downloader.download(it, post.authorHandle, post.permalink) },
                     showStats = settings.showCounts,

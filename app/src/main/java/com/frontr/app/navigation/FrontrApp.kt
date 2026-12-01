@@ -436,7 +436,8 @@ private fun MainTabs(
                             onOpenAccounts = { go(TopDestination.ACCOUNTS.ordinal) },
                             onOpenPost = onOpenPost,
                             onOpenFeed = onOpenFeed,
-                            onOpenSearch = onOpenSearch
+                            onOpenSearch = onOpenSearch,
+                            onOpenFolders = onOpenFolders
                         )
                         // Every scrolling screen takes the inset, so no margin of a
                         // tablet is a dead zone.

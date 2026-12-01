@@ -6,6 +6,9 @@ import androidx.compose.ui.graphics.Color
 import com.frontr.app.ui.component.RejectOnFailure
 import com.frontr.app.ui.component.rememberHaptics
 import com.frontr.app.ui.component.LoadingMark
+import com.frontr.app.ui.component.EmptyZone
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import com.frontr.app.ui.component.BoldButton
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
@@ -40,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.frontr.app.core.link.RedditLink
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextAlign
@@ -246,7 +250,17 @@ fun FeedScreen(
             }
 
             // The list's own 96 dp mark is gone: the pull's ring above the header shows the load.
-            if (shown.isEmpty()) return@LazyColumn
+            // A sub without posts says so, one title and one instruction (requests.md point 42), under its header.
+            if (shown.isEmpty()) {
+                if (!state.loading && state.error == null) item(key = "empty") {
+                    EmptyZone(
+                        title = "No posts yet",
+                        message = "Pull down to refresh.",
+                        modifier = Modifier.fillParentMaxHeight(0.5f).padding(horizontal = readable).animateItem()
+                    )
+                }
+                return@LazyColumn
+            }
 
             items(shown, key = { it.id }) { post ->
                 // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/feed/FeedScreen.kt#FeedScreen
@@ -270,6 +284,7 @@ fun FeedScreen(
                     post = post,
                     onClick = { onOpenPost(post) },
                     onOpenProfile = onOpenFeed.takeIf { !post.authorHandle.equals(handle, ignoreCase = true) },
+                    onOpenUser = { name -> RedditLink.userUrl(name)?.let(uriHandler::openUri) },
                     onOpenLink = { uriHandler.openUri(it) },
                     onDownload = { downloader.download(it, post.authorHandle, post.permalink) },
                     showStats = settings.showCounts,
@@ -308,12 +323,8 @@ fun FeedScreen(
                             FeedFooter.Retry, FeedFooter.More -> BoldButton(onClick = { viewModel.loadMore(manual = true) }) {
                                 Text(if (shown == FeedFooter.Retry) "Try again" else "Load older posts")
                             }
-                            FeedFooter.End -> Text(
-                                "No older posts available.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center
-                            )
+                            // The end of a list says nothing (requests.md point 42).
+                            FeedFooter.End -> Spacer(Modifier.height(0.dp))
                         }
                     }
                 }

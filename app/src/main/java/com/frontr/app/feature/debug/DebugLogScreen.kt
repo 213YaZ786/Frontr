@@ -9,6 +9,8 @@ import com.frontr.app.ui.component.rememberHaptics
 import com.frontr.app.ui.component.BarTitle
 import com.frontr.app.ui.component.FloatingTopBar
 import com.frontr.app.ui.component.plus
+import com.frontr.app.ui.component.EmptyZone
+import com.frontr.app.ui.component.PageGutter
 import android.os.Build
 import com.frontr.app.BuildConfig
 
@@ -23,6 +25,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.frontr.app.ui.component.pageCanScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -85,7 +89,9 @@ fun DebugLogScreen(onBack: () -> Unit) {
     }
 
     // The bar folds away going down and returns going up, the list full screen.
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    // Returns only at the list's top: https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#exitUntilCollapsedScrollBehavior
+    val listState = rememberLazyListState()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(canScroll = { pageCanScroll(listState) })
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         // The page's ground is painted under the whole app, see MainActivity.
@@ -109,19 +115,30 @@ fun DebugLogScreen(onBack: () -> Unit) {
             )
         }
     ) { padding ->
-        // The whole page is one list, the actions its first row.
+        // Nothing recorded: the state alone under the capsule, one title and one instruction (requests.md point 42).
+        if (entries.isEmpty()) {
+            EmptyZone(
+                title = "Nothing recorded yet",
+                message = "Open a subreddit, then come back.",
+                modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = LocalReadableInset.current)
+            )
+            return@Scaffold
+        }
+        // The whole page is one list, the actions its first row. One side gutter, PageGutter, set once here: the
+        // capsule, the row and the entries start on the same line (requests.md point 45).
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                start = LocalReadableInset.current,
-                end = LocalReadableInset.current,
+                start = PageGutter + LocalReadableInset.current,
+                end = PageGutter + LocalReadableInset.current,
                 bottom = 12.dp
             ).plus(padding),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             item(key = "actions") {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     BoldButton(onClick = {
@@ -143,20 +160,9 @@ fun DebugLogScreen(onBack: () -> Unit) {
                 }
             }
 
-            if (entries.isEmpty()) {
-                item(key = "empty") {
-                    Text(
-                        "Nothing recorded yet. Open an account or scroll for older posts, then " +
-                            "come back here.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 24.dp)
-                    )
-                }
-            } else {
                 items(keyed, key = { it.first }) { (_, entry) ->
                     ZoneSurface(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).animateItem(),
+                        modifier = Modifier.fillMaxWidth().animateItem(),
                         shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.surfaceContainer
                     ) {
@@ -196,7 +202,6 @@ fun DebugLogScreen(onBack: () -> Unit) {
                         }
                     }
                 }
-            }
         }
     }
 }

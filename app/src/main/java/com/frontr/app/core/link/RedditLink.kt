@@ -55,6 +55,10 @@ sealed interface RedditLink {
 
         fun subUrl(name: String): String = "https://www.reddit.com/r/$name/"
 
+        // Ported from https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/core/link/RedditLink.kt#subUrl
+        /** A user's page on Reddit, opened through the link sheet; null for a name outside Reddit's own rule. */
+        fun userUrl(name: String): String? = if (USER.matches(name)) "https://www.reddit.com/user/$name/" else null
+
         /** The web address of a post from its thing id. Reddit redirects it to the full permalink. */
         fun postUrl(thingId: String): String = "https://www.reddit.com/comments/${postIdOf(thingId)}/"
 
@@ -64,6 +68,7 @@ sealed interface RedditLink {
         private fun isPostId(value: String) = POST_ID.matches(value)
 
         private val SUB = Regex("^[A-Za-z0-9][A-Za-z0-9_]{1,20}$")
+        private val USER = Regex("^[A-Za-z0-9_-]{3,20}$")
         private val POST_ID = Regex("^[A-Za-z0-9]{3,12}$")
         private val URL = Regex("""https?://\S+""")
     }

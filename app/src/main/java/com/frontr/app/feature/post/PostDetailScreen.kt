@@ -17,6 +17,9 @@ import com.frontr.app.core.common.present
 import com.frontr.app.core.common.AppError
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.frontr.app.ui.component.pageCanScroll
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.layout.size
@@ -56,6 +59,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.pluralStringResource
 import com.frontr.app.R
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.frontr.app.core.link.RedditLink
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
@@ -111,7 +124,10 @@ fun PostDetailScreen(
 
     // The bar folds away going down and returns going up, the list full screen.
     // Port: https://github.com/213YaZ786/MTGA/blob/main/app/src/main/java/com/mtga/app/feature/post/PostDetailScreen.kt#PostDetailScreen
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    // Returns only at the list's top, so it never covers the comments:
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#exitUntilCollapsedScrollBehavior
+    val listState = rememberLazyListState()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(canScroll = { pageCanScroll(listState) })
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         // The page's ground is painted under the whole app, see MainActivity.
@@ -139,6 +155,7 @@ fun PostDetailScreen(
         Box(Modifier.fillMaxSize()) {
             when {
                 post != null -> ConversationView(
+                    listState = listState,
                     contentPadding = padding,
                     post = post,
                     thread = state.thread,
@@ -177,6 +194,7 @@ fun PostDetailScreen(
  */
 @Composable
 private fun ConversationView(
+    listState: LazyListState,
     contentPadding: PaddingValues,
     post: Post,
     thread: ThreadState,
@@ -211,6 +229,7 @@ private fun ConversationView(
         PostCard(
             post = item,
             onClick = onClick,
+            onOpenUser = { name -> RedditLink.userUrl(name)?.let(uriHandler::openUri) },
             onOpenLink = { uriHandler.openUri(it) },
             onDownload = { downloader.download(it, item.authorHandle, item.permalink) },
             showStats = settings.showCounts,
@@ -220,6 +239,7 @@ private fun ConversationView(
     }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         // Horizontal padding rather than a narrower list, so a drag in the
         // margins of a wide window scrolls too.
@@ -430,11 +450,27 @@ private fun PostBody(
                         overflow = TextOverflow.Ellipsis
                     )
                     post.relatedHandle?.let { author ->
-                        Text(
-                            "u/$author",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        // Its own tap target, not widened to 48 dp over the sub's name above it
+                        // (ViewConfiguration.minimumTouchTargetSize, as in PostCard's NameRow).
+                        val viewConfiguration = LocalViewConfiguration.current
+                        val exactTouch = remember(viewConfiguration) {
+                            object : ViewConfiguration by viewConfiguration {
+                                override val minimumTouchTargetSize: DpSize = DpSize.Zero
+                            }
+                        }
+                        CompositionLocalProvider(LocalViewConfiguration provides exactTouch) {
+                            Text(
+                                "u/$author",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .clip(ShapeDefaults.Small)
+                                    .semantics { contentDescription = "Open u/$author" }
+                                    .clickable(role = Role.Button) {
+                                        RedditLink.userUrl(author)?.let(uriHandler::openUri)
+                                    }
+                            )
+                        }
                     }
                 }
             }

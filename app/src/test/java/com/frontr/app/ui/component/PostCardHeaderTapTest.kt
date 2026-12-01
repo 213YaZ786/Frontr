@@ -73,6 +73,7 @@ class PostCardHeaderTapTest {
     )
 
     private val opened = mutableListOf<String>()
+    private val users = mutableListOf<String>()
     private var clicks = 0
 
     private fun show(card: Post, withProfile: Boolean) {
@@ -86,7 +87,8 @@ class PostCardHeaderTapTest {
                             onClick = { clicks++ },
                             onOpenLink = {},
                             onDownload = {},
-                            onOpenProfile = if (withProfile) { handle -> opened += handle } else null
+                            onOpenProfile = if (withProfile) { handle -> opened += handle } else null,
+                            onOpenUser = { name -> users += name }
                         )
                     }
                 }
@@ -105,6 +107,43 @@ class PostCardHeaderTapTest {
         show(post, withProfile = true)
         tap("r/Examples")
         assertEquals(listOf("examples"), opened)
+        assertEquals(0, clicks)
+    }
+
+    // The user's name, as NameRow shows it: https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/component/PostCard.kt#NameRow
+    @Test
+    fun theUsersNameOpensTheUserAndNotTheSub() {
+        show(post.copy(relatedHandle = "pixelfan"), withProfile = true)
+        tap("u/pixelfan,")
+        assertEquals(listOf("pixelfan"), users)
+        assertEquals(emptyList<String>(), opened)
+        assertEquals(0, clicks)
+    }
+
+    // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/component/PostCard.kt#NameRow
+    @Test
+    fun theUsersNameOpensTheUserInASubsOwnFeed() {
+        show(post.copy(relatedHandle = "pixelfan"), withProfile = false)
+        tap("u/pixelfan,")
+        assertEquals(listOf("pixelfan"), users)
+        assertEquals(0, clicks)
+    }
+
+    // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/component/PostCard.kt#NameRow
+    @Test
+    fun theSubNameStillOpensTheSub() {
+        show(post.copy(relatedHandle = "pixelfan"), withProfile = true)
+        tap("r/Examples")
+        assertEquals(listOf("examples"), opened)
+        assertEquals(emptyList<String>(), users)
+    }
+
+    // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/component/PostCard.kt#NameRow
+    @Test
+    fun aCommentsAuthorNameOpensTheUser() {
+        show(comment.copy(authorName = "u/someone"), withProfile = true)
+        tap("u/someone")
+        assertEquals(listOf("someone"), users)
         assertEquals(0, clicks)
     }
 

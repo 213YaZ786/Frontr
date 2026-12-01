@@ -38,6 +38,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import com.frontr.app.ui.component.pageCanScroll
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -248,7 +250,6 @@ fun SettingsScreen(
     val mutedStore: MutedWordStore = koinInject()
     val mutedWords by mutedStore.items.collectAsState()
     val mutedCount = if (mutedWords.isEmpty()) "None" else pluralStringResource(R.plurals.muted_words, mutedWords.size, mutedWords.size)
-    val topBarScroll = TopAppBarDefaults.enterAlwaysScrollBehavior()
     val statusTop = WindowInsets.statusBars.getTop(LocalDensity.current)
 
     // Changed in system settings, so read again each time the screen returns.
@@ -283,6 +284,14 @@ fun SettingsScreen(
     // list on a phone, the chosen section's page on a wide window (it starts at the top again for each section).
     val compactScroll = rememberScrollState()
     val detailScroll = rememberSaveable(sectionId, saver = ScrollState.Saver) { ScrollState(0) }
+    // Whether the window is wide, written by the BoxWithConstraints below, so a drag reads the scroll state
+    // FloatingFrame really scrolls (pageCanScroll): a page that fits does not fold the top row.
+    // Ported from https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/feature/settings/SettingsScreen.kt#SettingsScreen
+    // and https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#exitUntilCollapsedScrollBehavior
+    var wideWindow by remember { mutableStateOf(false) }
+    val topBarScroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
+        canScroll = { pageCanScroll(if (wideWindow) detailScroll else compactScroll) }
+    )
 
     LaunchedEffect(Unit) { viewModel.measureStorage() }
 
@@ -591,6 +600,7 @@ fun SettingsScreen(
     // still needs its room when the readable column no longer clears it (see FrontrApp's clearsPill).
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = WidthClass.of(maxWidth) != WidthClass.COMPACT
+        SideEffect { wideWindow = wide }
         val inset = LocalReadableInset.current
         val dockRoom = if (wide && inset >= SideDockClearance) SideDockClearance else 0.dp
         val dockPadding = LocalDockPadding.current

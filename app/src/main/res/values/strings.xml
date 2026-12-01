@@ -24,6 +24,18 @@
         <item quantity="one">%1$s post saved</item>
         <item quantity="other">%1$s posts saved</item>
     </plurals>
+    <plurals name="search_saved_posts">
+        <item quantity="one">Search %1$s saved post</item>
+        <item quantity="other">Search %1$s saved posts</item>
+    </plurals>
+    <plurals name="search_subreddits_or_link">
+        <item quantity="one">Search %1$s subreddit or paste a link</item>
+        <item quantity="other">Search %1$s subreddits or paste a link</item>
+    </plurals>
+    <plurals name="search_subreddits">
+        <item quantity="one">Search %1$s subreddit</item>
+        <item quantity="other">Search %1$s subreddits</item>
+    </plurals>
     <plurals name="post_replies">
         <item quantity="one">%1$s reply</item>
         <item quantity="other">%1$s replies</item>

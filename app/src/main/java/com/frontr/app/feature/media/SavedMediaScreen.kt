@@ -14,8 +14,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import com.frontr.app.ui.component.EmptyZone
+import com.frontr.app.ui.component.PageGutter
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.frontr.app.ui.component.pageCanScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -64,7 +68,9 @@ fun SavedMediaScreen(
 
     // The bar folds away going down and returns going up, the list full screen.
     // Port: https://github.com/213YaZ786/MTGA/blob/main/app/src/main/java/com/mtga/app/feature/media/SavedMediaScreen.kt#SavedMediaScreen
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    // Returns only at the list's top: https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#exitUntilCollapsedScrollBehavior
+    val listState = rememberLazyListState()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(canScroll = { pageCanScroll(listState) })
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         // The page's ground is painted under the whole app, see MainActivity.
@@ -84,21 +90,27 @@ fun SavedMediaScreen(
     ) { padding ->
         Box(Modifier.fillMaxSize()) {
             if (state.groups.isEmpty()) {
-                Text(
-                    if (state.loading) {
-                        "Reading the folder"
-                    } else {
-                        "Nothing saved yet. Turn on automatic saving in Settings, Media."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.align(Alignment.Center).padding(32.dp)
-                )
+                if (state.loading) {
+                    Text(
+                        "Reading the folder",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.align(Alignment.Center).padding(32.dp)
+                    )
+                } else {
+                    // The state alone, one title and one instruction (requests.md point 42).
+                    EmptyZone(
+                        title = "Nothing saved yet",
+                        message = "Turn on saving in Settings, Media.",
+                        modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = LocalReadableInset.current)
+                    )
+                }
                 return@Box
             }
 
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = LocalReadableInset.current,
@@ -140,7 +152,7 @@ private fun AccountGroup(
     val context = LocalContext.current
 
     ZoneSurface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 5.dp),
         shape = RoundedCornerShape(24.dp)
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {

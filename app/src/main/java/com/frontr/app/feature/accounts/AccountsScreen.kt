@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import com.frontr.app.R
 import com.frontr.app.core.link.PastedText
 import android.widget.Toast
 import android.content.ClipboardManager
@@ -27,6 +29,7 @@ import com.frontr.app.ui.component.GlassMenu
 import com.frontr.app.ui.component.SearchCapsuleField
 import com.frontr.app.ui.component.SelectableDropdownMenuItem
 import com.frontr.app.ui.component.EmptyZone
+import com.frontr.app.ui.component.PageGutter
 import com.frontr.app.ui.component.BoldButton
 import com.frontr.app.navigation.LocalReadableInset
 import com.frontr.app.ui.component.FolderDialog
@@ -240,9 +243,9 @@ fun AccountsScreen(
             // The banner and the search field are rows of the list, so the
             // whole screen scrolls, under the status bar too.
             contentPadding = PaddingValues(
-                start = 16.dp + LocalReadableInset.current,
+                start = PageGutter + LocalReadableInset.current,
                 top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
-                end = 16.dp + LocalReadableInset.current,
+                end = PageGutter + LocalReadableInset.current,
                 bottom = 16.dp + LocalDockPadding.current
             ),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -258,14 +261,18 @@ fun AccountsScreen(
                 // not ported: AppBarWithSearch (the app's AppBarWithSearch in ui/component/FeedBanner.kt is its port, used as it is)
                 // not ported: DropdownMenuGroup (the app's ui/component/GlassMenu.kt is its port, used as it is)
                 // Frontr adds contentOffset = CapsuleMenuOffset: the menu opens under the capsule, not over it (point 18).
-                Box(Modifier.fullBleed(16.dp).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Box(Modifier.fullBleed(PageGutter).padding(horizontal = PageGutter, vertical = 8.dp)) {
                     AppBarWithSearch(
                         inputField = {
                             SearchCapsuleField(
                                 searchIcon = FrontrIcons.Search,
                                 value = query,
                                 onValueChange = { query = it },
-                                hints = listOf("Search ${rows.size} subreddits or paste a link", "Search ${rows.size} subreddits"),
+                                // The folder shown is what is counted; an empty one never says "Search 0 subreddits".
+                                hints = if (inFolder.isEmpty()) listOf("Subreddit name or link", "Subreddit name") else listOf(
+                                    pluralStringResource(R.plurals.search_subreddits_or_link, inFolder.size, inFolder.size),
+                                    pluralStringResource(R.plurals.search_subreddits, inFolder.size, inFolder.size)
+                                ),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                                 keyboardActions = searchActions
                             )
@@ -332,7 +339,7 @@ fun AccountsScreen(
                 GlassSearchField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = "Search or paste a link",
+                    placeholder = "Subreddit name or link",
                     leadingIcon = { Icon(FrontrIcons.Search, contentDescription = null) },
                     trailingIcon = { Row(verticalAlignment = Alignment.CenterVertically) { fieldActions() } },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -388,8 +395,19 @@ fun AccountsScreen(
                 )
             }
 
+            // Each state says its own words (requests.md point 42): nobody followed, or a folder with no subreddit.
             if (rows.isEmpty() && trimmed.isEmpty()) {
                 item(key = "empty") { EmptyState(Modifier.fillParentMaxHeight(0.7f)) }
+            } else if (folder != null && inFolder.isEmpty() && trimmed.isEmpty()) {
+                item(key = "folder-empty") {
+                    EmptyZone(
+                        title = "Nothing in $folder",
+                        message = "File subreddits here in Folders.",
+                        actionLabel = "Open Folders",
+                        onAction = onOpenFolders,
+                        modifier = Modifier.fillParentMaxHeight(0.7f)
+                    )
+                }
             }
         }
     }
@@ -500,9 +518,7 @@ private fun Hint(text: String) {
 private fun EmptyState(modifier: Modifier = Modifier) {
     EmptyZone(
         title = "No subreddits yet",
-        message = "Type a subreddit name or paste a link above, then follow to build your front page. " +
-            "The list stays on this phone. Only the reads go to Reddit.",
-        icon = FrontrIcons.Person,
+        message = "Type a name or paste a link above.",
         modifier = modifier
     )
 }

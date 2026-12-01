@@ -31,8 +31,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -64,6 +70,8 @@ fun PostCard(
     unread: Boolean = false,
     /** Opens the sub of a post when its header is tapped; null leaves the header without a tap. */
     onOpenProfile: ((String) -> Unit)? = null,
+    /** Opens the user whose name "u/author," shows on a post's header; null leaves the name without a tap. */
+    onOpenUser: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val compact = LocalDisplayPrefs.current.compact
@@ -112,7 +120,15 @@ fun PostCard(
                     sharedKey = if (copy) null else post.id
                 )
 
-                NameRow(post, unread, Modifier.weight(1f))
+                NameRow(
+                    post,
+                    unread,
+                    Modifier.weight(1f),
+                    onOpenUser = if (!copy && onOpenUser != null) {
+                        { name -> tap.tick(); onOpenUser(name) }
+                    } else null,
+                    onLongClick = actions::open
+                )
             }
 
             // Reddit's title on its own line, full width, above the content, as Infinity's item_post_text.xml
@@ -204,10 +220,28 @@ internal fun Avatar(
 }
 
 @Composable
-private fun NameRow(post: Post, unread: Boolean, modifier: Modifier = Modifier) {
+private fun NameRow(
+    post: Post,
+    unread: Boolean,
+    modifier: Modifier = Modifier,
+    onOpenUser: ((String) -> Unit)? = null,
+    onLongClick: () -> Unit = {}
+) {
     // Ported from https://github.com/213YaZ786/LinkedOut/blob/main/app/src/main/java/com/linkedout/app/ui/component/PostCard.kt#NameRow
     // The header's text column, name over author. The sub is the name, u/author and the time sit under it. A comment
     // names its author alone, so only the time stays.
+    // A comment's name line is its author, "u/name": that line is the tap target there.
+    val commentUser = post.authorName.takeIf { post.id.startsWith("t1_") && it.startsWith("u/") }?.removePrefix("u/")
+    // The names are small tap targets inside the header's own: Compose would widen them to 48 dp
+    // (ViewConfiguration.minimumTouchTargetSize) and they would take the taps meant for the sub's name next to them.
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/platform/ViewConfiguration.kt#minimumTouchTargetSize
+    val viewConfiguration = LocalViewConfiguration.current
+    val exactTouch = remember(viewConfiguration) {
+        object : ViewConfiguration by viewConfiguration {
+            override val minimumTouchTargetSize: DpSize = DpSize.Zero
+        }
+    }
+    CompositionLocalProvider(LocalViewConfiguration provides exactTouch) {
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -216,7 +250,14 @@ private fun NameRow(post: Post, unread: Boolean, modifier: Modifier = Modifier) 
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
+                modifier = Modifier.weight(1f, fill = false).then(
+                    if (onOpenUser != null && commentUser != null) {
+                        Modifier
+                            .clip(ShapeDefaults.Small)
+                            .semantics { contentDescription = "Open u/$commentUser" }
+                            .combinedClickable(role = Role.Button, onClick = { onOpenUser(commentUser) }, onLongClick = onLongClick)
+                    } else Modifier
+                )
             )
             // Arrived since the last visit and not yet scrolled past. The dot sits on
             // the line it marks, centred on it, as Fossify Messages' unread_count_badge (https://github.com/FossifyOrg/Messages/blob/main/app/src/main/res/layout/item_conversation.xml).
@@ -232,19 +273,31 @@ private fun NameRow(post: Post, unread: Boolean, modifier: Modifier = Modifier) 
         val author = post.relatedHandle
         if (author != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // The name is its own tap target, a button for TalkBack, wherever the header's own tap is absent too.
+                val open = if (onOpenUser != null) {
+                    Modifier
+                        .clip(ShapeDefaults.Small)
+                        .semantics { contentDescription = "Open u/$author" }
+                        .combinedClickable(
+                            role = Role.Button,
+                            onClick = { onOpenUser(author) },
+                            onLongClick = onLongClick
+                        )
+                } else Modifier
                 Text(
                     "u/$author,",
                     style = style,
                     color = color,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
+                    modifier = Modifier.weight(1f, fill = false).then(open)
                 )
                 Text(" $time", style = style, color = color, maxLines = 1, softWrap = false)
             }
         } else {
             Text(time, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+    }
     }
 }
 
