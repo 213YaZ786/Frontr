@@ -1,6 +1,8 @@
 package com.frontr.app.feature.search
 
 import com.frontr.app.ui.component.GlassSearchField
+import androidx.compose.ui.res.pluralStringResource
+import com.frontr.app.R
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -109,7 +111,8 @@ fun SearchScreen(
         val hint = when {
             !state.loaded -> null
             state.savedCount == 0 -> "Nothing saved yet. Posts you read are kept here and can be searched offline."
-            typed.isBlank() -> "Search through ${state.savedCount} posts saved on this phone, offline. " +
+            typed.isBlank() -> "Search through " + pluralStringResource(R.plurals.posts_saved, state.savedCount, state.savedCount.toString()) +
+                " on this phone, offline. " +
                 "Words can be in any order."
             state.results.isEmpty() -> "No saved post matches."
             else -> null

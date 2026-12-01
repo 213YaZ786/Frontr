@@ -53,6 +53,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.pluralStringResource
+import com.frontr.app.R
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -495,9 +497,7 @@ private fun PostBody(
         }
 
         post.stats?.takeIf { showCounts }?.let { stats ->
-            HorizontalDivider()
             StatsLine(stats)
-            HorizontalDivider()
         }
 
         val url = post.permalink
@@ -517,23 +517,31 @@ private fun PostBody(
     }
 }
 
-/** Every count the source gave, spelled out. Counts it did not give are not guessed. */
+/**
+ * Every count the source gave, spelled out; a count it did not give is not guessed. One item per count in a wrapping
+ * row, each count kept with its word, the word in the singular when it is 1, as Bluesky's ThreadItemAnchor and
+ * ProfileHeaderMetrics (Plural one/other); the row is AndroidX's FlowRow sample (spacedBy gaps, fillMaxWidth).
+ * https://github.com/bluesky-social/social-app/blob/main/src/screens/PostThread/components/ThreadItemAnchor.tsx#ThreadItemAnchor
+ * https://github.com/bluesky-social/social-app/blob/main/src/screens/Profile/Header/Metrics.tsx#ProfileHeaderMetrics
+ * https://github.com/androidx/androidx/blob/androidx-main/compose/foundation/foundation-layout/samples/src/main/java/androidx/compose/foundation/layout/samples/FlowRowSample.kt#SimpleFlowRow
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun StatsLine(stats: PostStats) {
-    val parts = listOfNotNull(
-        stats.replies?.let { "${compactCount(it)} replies" },
-        stats.reposts?.let { "${compactCount(it)} reposts" },
-        stats.quotes?.let { "${compactCount(it)} quotes" },
-        stats.likes?.let { "${compactCount(it)} likes" }
-    )
+internal fun StatsLine(stats: PostStats) {
+    val formatPostStatCount = ::compactCount
+    val pluralizedReplies = stats.replies?.let { pluralStringResource(R.plurals.post_replies, it, formatPostStatCount(it)) }
+    val pluralizedReposts = stats.reposts?.let { pluralStringResource(R.plurals.post_reposts, it, formatPostStatCount(it)) }
+    val pluralizedQuotes = stats.quotes?.let { pluralStringResource(R.plurals.post_quotes, it, formatPostStatCount(it)) }
+    val pluralizedLikes = stats.likes?.let { pluralStringResource(R.plurals.post_likes, it, formatPostStatCount(it)) }
+    val parts = listOfNotNull(pluralizedReplies, pluralizedReposts, pluralizedQuotes, pluralizedLikes)
     if (parts.isEmpty()) return
-    Text(
-        parts.joinToString("   "),
-        style = MaterialTheme.typography.bodyMedium,
-        fontWeight = FontWeight.Medium,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth()
-    )
+    FlowRow(
+        Modifier.fillMaxWidth(1f),
+        horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        parts.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, softWrap = false, maxLines = 1) }
+    }
 }
 
 private fun fullDate(millis: Long): String? {

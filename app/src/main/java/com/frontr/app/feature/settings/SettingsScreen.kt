@@ -1,6 +1,7 @@
 package com.frontr.app.feature.settings
 
 import android.Manifest
+import com.frontr.app.R
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -314,7 +315,7 @@ fun SettingsScreen(
     val storageSize = storageBytes?.let { Formatter.formatShortFileSize(context, it) }
     val imageCacheSize = imageCacheBytes?.let { Formatter.formatShortFileSize(context, it) }
     val mediaSize = offlineBytes?.let { bytes ->
-        if (offlineCount == 0) "Nothing saved yet" else "$offlineCount files, ${Formatter.formatShortFileSize(context, bytes)}"
+        if (offlineCount == 0) "Nothing saved yet" else "${context.resources.getQuantityString(R.plurals.files, offlineCount, offlineCount.toString())}, ${Formatter.formatShortFileSize(context, bytes)}"
     }
 
     val tiles: Map<SettingsSection, List<SettingsSwitchTile>> = mapOf(

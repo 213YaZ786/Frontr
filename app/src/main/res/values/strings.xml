@@ -4,4 +4,36 @@
     <string name="nav_accounts">Accounts</string>
     <string name="nav_search">Search</string>
     <string name="nav_settings">Settings</string>
+    <plurals name="files">
+        <item quantity="one">%1$s file</item>
+        <item quantity="other">%1$s files</item>
+    </plurals>
+    <plurals name="folders_count">
+        <item quantity="one">%1$s folder</item>
+        <item quantity="other">%1$s folders</item>
+    </plurals>
+    <plurals name="followed_new_subreddits">
+        <item quantity="one">Followed %1$s new subreddit</item>
+        <item quantity="other">Followed %1$s new subreddits</item>
+    </plurals>
+    <plurals name="posts_saved">
+        <item quantity="one">%1$s post saved</item>
+        <item quantity="other">%1$s posts saved</item>
+    </plurals>
+    <plurals name="post_replies">
+        <item quantity="one">%1$s reply</item>
+        <item quantity="other">%1$s replies</item>
+    </plurals>
+    <plurals name="post_reposts">
+        <item quantity="one">%1$s repost</item>
+        <item quantity="other">%1$s reposts</item>
+    </plurals>
+    <plurals name="post_quotes">
+        <item quantity="one">%1$s quote</item>
+        <item quantity="other">%1$s quotes</item>
+    </plurals>
+    <plurals name="post_likes">
+        <item quantity="one">%1$s like</item>
+        <item quantity="other">%1$s likes</item>
+    </plurals>
 </resources>

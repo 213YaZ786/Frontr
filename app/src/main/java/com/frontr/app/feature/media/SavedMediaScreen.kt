@@ -1,6 +1,8 @@
 package com.frontr.app.feature.media
 
 import com.frontr.app.ui.component.ZoneSurface
+import androidx.compose.ui.res.pluralStringResource
+import com.frontr.app.R
 import androidx.compose.ui.graphics.Color
 import com.frontr.app.ui.component.plus
 import com.frontr.app.ui.component.BoldButton
@@ -106,7 +108,7 @@ fun SavedMediaScreen(
             ) {
                 item(key = "total") {
                     Text(
-                        "${state.fileCount} files, " +
+                        pluralStringResource(R.plurals.files, state.fileCount, state.fileCount.toString()) + ", " +
                             Formatter.formatShortFileSize(context, state.totalBytes),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.primary,
@@ -150,7 +152,7 @@ private fun AccountGroup(
                 Column {
                     Text("r/${group.handle}", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "${group.files} files, " +
+                        pluralStringResource(R.plurals.files, group.files, group.files.toString()) + ", " +
                             Formatter.formatShortFileSize(context, group.bytes),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant

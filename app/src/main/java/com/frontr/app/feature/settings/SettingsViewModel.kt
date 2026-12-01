@@ -1,6 +1,7 @@
 package com.frontr.app.feature.settings
 
 import com.frontr.app.core.update.UpdateMode
+import com.frontr.app.R
 import android.content.Context
 import android.net.Uri
 import java.io.ByteArrayOutputStream
@@ -103,9 +104,9 @@ class SettingsViewModel(
                 val added = accounts.addAll(entries)
                 val already = entries.size - added
                 val folders = entries.mapNotNull { it.folder }.distinct().size
-                "Followed $added new subreddits" +
+                context.resources.getQuantityString(R.plurals.followed_new_subreddits, added, added.toString()) +
                     (if (already > 0) ", $already already followed" else "") +
-                    (if (folders > 0) ", in $folders folders" else "")
+                    (if (folders > 0) ", in ${context.resources.getQuantityString(R.plurals.folders_count, folders, folders.toString())}" else "")
             }
         }
     }
