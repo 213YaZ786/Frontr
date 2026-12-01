@@ -224,13 +224,27 @@ private fun NameRow(post: Post, unread: Boolean, modifier: Modifier = Modifier) 
         }
         // Author and time joined with a comma, as AOSP Dialer's CallLogEntryText.java (https://android.googlesource.com/platform/packages/apps/Dialer/+/refs/heads/main/java/com/android/dialer/calllogutils/CallLogEntryText.java).
         val time = relativeTime(post.publishedAtMillis)
-        Text(
-            post.relatedHandle?.let { author -> "u/$author, $time" } ?: time,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        // Ported from https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/component/PostCard.kt#PostCard
+        // with the idea of Bluesky's PostMeta (https://raw.githubusercontent.com/bluesky-social/social-app/main/src/view/com/util/PostMeta.tsx#PostMeta):
+        // the handle shrinks to one line, the time after it never does.
+        val style = MaterialTheme.typography.bodyMedium
+        val color = MaterialTheme.colorScheme.onSurfaceVariant
+        val author = post.relatedHandle
+        if (author != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "u/$author,",
+                    style = style,
+                    color = color,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Text(" $time", style = style, color = color, maxLines = 1, softWrap = false)
+            }
+        } else {
+            Text(time, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
