@@ -113,6 +113,7 @@ import org.koin.compose.koinInject
 fun TimelineScreen(
     onOpenAccounts: () -> Unit,
     onOpenPost: (Post) -> Unit,
+    onOpenFeed: (String) -> Unit,
     onOpenSearch: () -> Unit,
     viewModel: TimelineViewModel = koinViewModel()
 ) {
@@ -422,6 +423,7 @@ fun TimelineScreen(
                             // one frame at launch would be worse than none.
                             unread = marksReady && post.id !in readIds,
                             onClick = { onOpenPost(post) },
+                            onOpenProfile = onOpenFeed,
                             onOpenLink = { uriHandler.openUri(it) },
                             onDownload = { downloader.download(it, post.authorHandle, post.permalink) },
                             showStats = settings.showCounts,

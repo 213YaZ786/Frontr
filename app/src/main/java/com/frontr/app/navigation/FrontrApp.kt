@@ -215,7 +215,8 @@ private fun FrontrNavHost(navController: NavHostController) {
                 ReadableScroll {
                     SearchScreen(
                         onBack = { navController.popBackStack() },
-                        onOpenPost = { post -> navController.navigate(Routes.post(post.id, post.cacheOwner())) }
+                        onOpenPost = { post -> navController.navigate(Routes.post(post.id, post.cacheOwner())) },
+                        onOpenFeed = { handle -> navController.navigate(Routes.feed(handle)) }
                     )
                 }
                 }
@@ -236,7 +237,8 @@ private fun FrontrNavHost(navController: NavHostController) {
                         onBack = { navController.popBackStack() },
                         onOpenPost = { post ->
                             navController.navigate(Routes.post(post.id, entry.arguments?.getString("handle").orEmpty()))
-                        }
+                        },
+                        onOpenFeed = { handle -> navController.navigate(Routes.feed(handle)) }
                     )
                 }
                 }
@@ -433,6 +435,7 @@ private fun MainTabs(
                         TopDestination.TIMELINE -> TimelineScreen(
                             onOpenAccounts = { go(TopDestination.ACCOUNTS.ordinal) },
                             onOpenPost = onOpenPost,
+                            onOpenFeed = onOpenFeed,
                             onOpenSearch = onOpenSearch
                         )
                         // Every scrolling screen takes the inset, so no margin of a

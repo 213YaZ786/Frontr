@@ -79,6 +79,7 @@ fun FeedScreen(
     handle: String,
     onBack: () -> Unit,
     onOpenPost: (Post) -> Unit,
+    onOpenFeed: (String) -> Unit,
     viewModel: FeedViewModel = koinViewModel()
 ) {
     val state by viewModel.state.collectAsState()
@@ -246,6 +247,7 @@ fun FeedScreen(
                 PostCard(
                     post = post,
                     onClick = { onOpenPost(post) },
+                    onOpenProfile = onOpenFeed.takeIf { !post.authorHandle.equals(handle, ignoreCase = true) },
                     onOpenLink = { uriHandler.openUri(it) },
                     onDownload = { downloader.download(it, post.authorHandle, post.permalink) },
                     showStats = settings.showCounts,

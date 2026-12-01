@@ -62,6 +62,8 @@ fun PostCard(
     showStats: Boolean = true,
     /** Arrived since the last visit and not yet scrolled past. */
     unread: Boolean = false,
+    /** Opens the sub of a post when its header is tapped; null leaves the header without a tap. */
+    onOpenProfile: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val compact = LocalDisplayPrefs.current.compact
@@ -91,7 +93,15 @@ fun PostCard(
 
             // LinkedIn's post: the avatar and the author in a header, then the content on the whole width of the card
             // (the layout validated on a mockup, 2026-11-07).
+            // Ported from https://github.com/tuskyapp/Tusky/blob/develop/app/src/main/java/com/keylesspalace/tusky/adapter/StatusBaseViewHolder.java#setupWithStatus
+            // (the avatar and the name open the account) and PostDetailScreen.kt#PostBody; combinedClickable keeps the long press.
+            val headerTap = if (onOpenProfile != null && !copy && post.id.startsWith("t3_")) {
+                Modifier
+                    .clip(ShapeDefaults.Large)
+                    .combinedClickable(onClick = { tap.tick(); onOpenProfile(post.authorHandle) }, onLongClick = actions::open)
+            } else Modifier
             Row(
+                modifier = headerTap,
                 horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
