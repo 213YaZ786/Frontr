@@ -53,6 +53,8 @@ data class Settings(
     val showCounts: Boolean = true,
     /** Home opens where it was left; the posts that arrived above wait, counted. */
     val keepPlace: Boolean = true,
+    /** Hide read, per feed ("" for All): NetNewsWire's readFilterEnabledTable. Absent means off. */
+    val hideRead: Map<String, Boolean> = emptyMap(),
     /** Multiplier on every text style, one of the steps in ui.theme.TEXT_SCALES. */
     val textScale: Float = 1f,
     val compactPosts: Boolean = false,

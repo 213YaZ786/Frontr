@@ -169,6 +169,10 @@ class TimelineViewModel(
      * last request returns. The fetch in flight paints the folder shown at
      * the moment it finishes, see [fetch].
      */
+    // A setter like SettingsViewModel's setKeepPlace
+    // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/data/settings/SettingsStore.kt#keepPlace
+    fun setHideRead(feed: String, enabled: Boolean) = settings.update { it.copy(hideRead = it.hideRead + (feed to enabled)) }
+
     fun showFolder(name: String?) {
         if (folder == name) return
         folder = name
