@@ -27,8 +27,8 @@ android {
         applicationId = "com.frontr.app"
         minSdk = 31
         targetSdk = 37
-        versionCode = 47
-        versionName = "0.5.31"
+        versionCode = 48
+        versionName = "0.5.32"
     }
 
     signingConfigs {
