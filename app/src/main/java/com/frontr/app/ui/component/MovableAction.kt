@@ -62,7 +62,9 @@ fun MovableAction(
     snapFraction: Float?,
     onSnapFraction: (Float) -> Unit,
     onClick: () -> Unit,
-    moveLabel: String = "Move to the other side"
+    moveLabel: String = "Move to the other side",
+    /** Where it starts while the user never moved it (a snap fraction, see [getSnapFraction]); a saved place wins. */
+    startFraction: Float = BOTTOM_RIGHT
 ) {
     val density = LocalDensity.current
     val haptics = rememberHaptics()
@@ -89,7 +91,7 @@ fun MovableAction(
     // At rest the place follows the saved fraction and the window; never while a finger or a glide holds it.
     LaunchedEffect(container, movementBounds, snapFraction) {
         if (container == IntSize.Zero || lifted) return@LaunchedEffect
-        val at = applySnapFraction(IntRect(IntOffset.Zero, size), movementBounds, snapFraction ?: BOTTOM_RIGHT)
+        val at = applySnapFraction(IntRect(IntOffset.Zero, size), movementBounds, snapFraction ?: startFraction)
         offsetPosition.value = Offset(at.left.toFloat(), at.top.toFloat())
     }
 

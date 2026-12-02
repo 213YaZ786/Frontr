@@ -117,6 +117,8 @@ fun FrontrApp() {
         when (link) {
             is RedditLink.Sub -> navController.navigate(Routes.feed(link.name.lowercase()))
             is RedditLink.Post -> navController.navigate(Routes.post(link.thingId, link.sub?.lowercase()))
+            // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/navigation/FrontrApp.kt#FrontrNavHost
+            is RedditLink.User -> navController.navigate(Routes.user(link.name))
         }
     }
 
@@ -237,6 +239,30 @@ private fun FrontrNavHost(navController: NavHostController) {
                         onBack = { navController.popBackStack() },
                         onOpenPost = { post ->
                             navController.navigate(Routes.post(post.id, entry.arguments?.getString("handle").orEmpty()))
+                        },
+                        onOpenFeed = { handle -> navController.navigate(Routes.feed(handle)) }
+                    )
+                }
+                }
+            }
+            // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/navigation/FrontrApp.kt#FrontrNavHost
+            // A user's page: the feed's screen on the user's key, a post opens as from a sub (its cache is the user's), a
+            // comment opens the thread it is on.
+            composable(
+                route = Routes.USER_PATTERN,
+                arguments = listOf(navArgument("name") { type = NavType.StringType })
+            ) { entry ->
+                val name = entry.arguments?.getString("name").orEmpty()
+                val key = RedditLink.userKey(name)
+                CompositionLocalProvider(LocalNavAnimatedScope provides this) {
+                ReadableScroll {
+                    FeedScreen(
+                        handle = key,
+                        onBack = { navController.popBackStack() },
+                        onOpenPost = { post ->
+                            // A comment (t1_) opens the post it is on.
+                            val thread = if (post.id.startsWith("t1_")) RedditLink.threadIdOf(post.permalink) else post.id
+                            thread?.let { navController.navigate(Routes.post(it, key)) }
                         },
                         onOpenFeed = { handle -> navController.navigate(Routes.feed(handle)) }
                     )

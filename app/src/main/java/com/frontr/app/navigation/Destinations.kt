@@ -21,6 +21,7 @@ object Routes {
     /** The three tabs, hosted together in one pager. */
     const val MAIN = "main"
     const val FEED_PATTERN = "feed/{handle}"
+    const val USER_PATTERN = "user/{name}"
     const val DEBUG_LOG = "debuglog"
     const val SEARCH = "search"
     const val SAVED_MEDIA = "savedmedia"
@@ -29,6 +30,10 @@ object Routes {
     const val POST_PATTERN = "post/{id}?from={from}"
 
     fun feed(handle: String): String = "feed/$handle"
+
+    // Ported from https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/navigation/Destinations.kt#feed
+    /** A Reddit user's page; [name] is Reddit's own (letters, digits, _ and -), one path segment as it is. */
+    fun user(name: String): String = "user/$name"
 
     /**
      * [id] is the post's thing id, encoded like any value in a route, so it is

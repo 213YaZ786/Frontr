@@ -1,7 +1,9 @@
 package com.frontr.app.data.reddit
 
+import com.frontr.app.core.link.RedditLink
 import com.frontr.app.core.model.CommentLine
 import com.frontr.app.core.model.MediaType
+import com.frontr.app.core.model.PostKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -214,6 +216,77 @@ class RedditParserTest {
         assertTrue(!RedditParser.bodyMissing(POST_PAGE))
         val bare = POST_PAGE.replace(Regex("(?s)<div slot=\"text-body\">.*?</div></div>"), "")
         assertTrue(RedditParser.bodyMissing(bare))
+    }
+
+    // A user's page, cut from the one the Internet Archive saved on 2026-10-22 (user_page.html names it), as the sub page tests above read theirs.
+    // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/test/java/com/frontr/app/data/reddit/RedditParserTest.kt#RedditParserTest
+    private val USER_PAGE = RedditParserTest::class.java.getResource("/reddit/user_page.html")!!.readText()
+
+    @Test
+    fun `a user page gives its header, its comments and its post in the page's order`() {
+        val feed = RedditParser.feed(USER_PAGE, RedditLink.userKey("spez"), nowMillis = 1_000)
+        assertEquals("user-spez", feed.handle)
+        assertEquals("spez", feed.displayName)
+        assertEquals(
+            "https://styles.redditmedia.com/t5_3k30p/styles/profileIcon_uj015iwx9s7g1.png?frame=1&auto=webp&crop=256%3A256%2Csmart&s=54cdc94b6359f38240017e6737d3c56933e0206b",
+            feed.avatarUrl
+        )
+        // The saved page holds seven comments, then one post (its other shreddit-post-* elements are parts of it).
+        assertEquals(
+            listOf("t1_p1wosm9", "t1_p1w9sot", "t1_p1w9j2v", "t1_p1vy2h1", "t1_p1vttld", "t1_p1vrya9", "t1_p1vrf3r", "t3_1vgbkge"),
+            feed.posts.map { it.id }
+        )
+        assertEquals(1, feed.posts.count { it.id.startsWith("t3_") })
+        assertEquals(7, feed.posts.count { it.kind == PostKind.REPLY })
+    }
+
+    @Test
+    fun `a user's comment gives its text, the post's title, its thread and its time`() {
+        val comments = RedditParser.profileItems(USER_PAGE).filter { it.kind == PostKind.REPLY }
+        val first = comments.first()
+        assertEquals("That was the thinking. Otherwise it would be easier to just replicate the UI.", first.text)
+        assertEquals("Modernizing Reddit’s infrastructure with you", first.quoted?.name)
+        assertEquals("https://www.reddit.com/user/spez/comments/1vgbkge/comment/p1wosm9/?context=3", first.permalink)
+        assertEquals("u/spez", first.authorName)
+        assertEquals(1785954710140L, first.publishedAtMillis)
+        // Entities are decoded in the text, the time is each comment's own.
+        assertTrue(comments[4].text.startsWith("Yep. We'll work closely with mod teams to test the new tools along side your old tools"))
+        assertEquals("I'm sorry what", comments[5].text)
+        assertEquals(1785946503911L, comments[6].publishedAtMillis)
+        assertTrue(comments.all { it.text.isNotBlank() && it.quoted?.name == "Modernizing Reddit’s infrastructure with you" && it.publishedAtMillis > 0 })
+        assertEquals("t3_1vgbkge", RedditLink.threadIdOf(first.permalink))
+    }
+
+    @Test
+    fun `a user's post is read as a post, on the user's own profile`() {
+        val post = RedditParser.feed(USER_PAGE, RedditLink.userKey("spez"), nowMillis = 1_000).posts.last()
+        assertEquals("t3_1vgbkge", post.id)
+        assertEquals("u/spez", post.authorName)
+        assertEquals("Modernizing Reddit’s infrastructure with you", post.text.substringBefore("\n"))
+        assertEquals("https://www.reddit.com/user/spez/comments/1vgbkge/modernizing_reddits_infrastructure_with_you/", post.permalink)
+        assertEquals(357, post.stats?.likes)
+        assertEquals(480, post.stats?.replies)
+        assertTrue(post.publishedAtMillis > 0)
+    }
+
+    @Test
+    fun `a user page's next page is the profile partial, on Reddit's own host`() {
+        val next = RedditParser.nextPage(USER_PAGE)!!
+        assertEquals(
+            "/svc/shreddit/profiles/profile_overview-more-posts/new/?after=dDNfMXZnYmtnZQ%3D%3D&name=spez&navigationSessionId=5331618e-1baf-4f73-9440-46d1b4a00afe&feedLength=8",
+            next
+        )
+        assertTrue(RedditHost.owns("https://${RedditParser.HOST}$next"))
+        assertEquals(next, RedditParser.feed(USER_PAGE, RedditLink.userKey("spez"), nowMillis = 1_000).nextCursor)
+    }
+
+    @Test
+    fun `a page of a user without a header keeps the name asked and has no icon`() {
+        val feed = RedditParser.feed("<p>nothing</p>", RedditLink.userKey("quiet-one"), nowMillis = 1_000)
+        assertEquals("quiet-one", feed.displayName)
+        assertNull(feed.avatarUrl)
+        assertNull(RedditParser.profileName("<p>nothing</p>"))
+        assertTrue(feed.posts.isEmpty())
     }
 
     @Test

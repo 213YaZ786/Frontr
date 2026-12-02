@@ -100,8 +100,11 @@ internal fun ProfileHeader(
     isFollowing: Boolean,
     onToggleFollow: () -> Unit,
     onOpenAvatar: (String) -> Unit,
-    onOpenBanner: (String) -> Unit
+    onOpenBanner: (String) -> Unit,
+    /** A user's page: the handle reads "u/", the icon is a user's, and there is no Follow (Frontr follows subs, not users). */
+    isUser: Boolean = false
 ) {
+    val prefix = if (isUser) "u/" else "r/"
     val hold = rememberMediaPolicy().hold
     val inset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val readable = LocalReadableInset.current
@@ -139,7 +142,7 @@ internal fun ProfileHeader(
                         .size(AvatarSize + AvatarRing * 2)
                         .background(MaterialTheme.colorScheme.background, CircleShape)
                         .clip(CircleShape)
-                        .semantics { contentDescription = "Sub icon" }
+                        .semantics { contentDescription = if (isUser) "User icon" else "Sub icon" }
                         // Shell.tsx onPressAvi: only an icon that exists opens the lightbox.
                         .clickable(enabled = avatar != null, role = Role.Image) { avatar?.let(onOpenAvatar) },
                     contentAlignment = Alignment.Center
@@ -147,7 +150,7 @@ internal fun ProfileHeader(
                     Avatar(url = avatar, name = name ?: handle, size = AvatarSize)
                 }
                 // The buttons row: justify_end, px_lg 16, pt_md 8 below the banner.
-                Row(
+                if (!isUser) Row(
                     Modifier.align(Alignment.TopEnd)
                         .padding(top = ProfileBannerHeight + 8.dp, end = 16.dp + readable),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -163,7 +166,7 @@ internal fun ProfileHeader(
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     // DisplayName.tsx: the name wraps, capped here at 2 lines.
                     Text(
-                        name ?: "r/$handle",
+                        name ?: "$prefix$handle",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         maxLines = 2,
@@ -172,7 +175,7 @@ internal fun ProfileHeader(
                     // Handle.tsx ProfileHeaderHandle: numberOfLines={1}.
                     if (name != null) {
                         Text(
-                            "r/$handle",
+                            "$prefix$handle",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,

@@ -1,6 +1,7 @@
 package com.frontr.app.data.repository
 
 import com.frontr.app.core.common.Outcome
+import com.frontr.app.core.link.RedditLink
 import com.frontr.app.core.model.CommentLine
 import com.frontr.app.core.model.Conversation
 import com.frontr.app.core.model.Feed
@@ -29,6 +30,9 @@ class FeedRepository(
      */
     suspend fun loadFeed(handle: String, cursor: String? = null): Outcome<Feed> {
         if (cursor != null) return api.feed(handle, cursor)
+        // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/data/repository/FeedRepository.kt#loadFeed
+        // A user's page is read when opened, in Reddit's own order: no followed sort or country, no further pages read on.
+        RedditLink.userOfKey(handle)?.let { user -> return api.feed(handle, address = RedditLink.userUrl(user)) }
         val account = accounts.accounts.value.firstOrNull { it.handle.equals(handle, ignoreCase = true) }
         val sort = account?.sort ?: FeedSort.BEST
         val country = if (handle.equals(PopularCountry.FEED, ignoreCase = true)) PopularCountry.resolve(account?.country) else null

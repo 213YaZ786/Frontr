@@ -45,6 +45,8 @@ class RedditParserFuzzTest {
         RedditParserTest.POST_PAGE,
         moreComments,
         nextPage,
+        // A user's page: the header and the first comment of the saved page (user_page.html), then its post and partial.
+        RedditParserTest::class.java.getResource("/reddit/user_page.html")!!.readText().let { it.substring(0, it.indexOf("</shreddit-profile-comment>") + 27) + it.substring(it.indexOf("<shreddit-post ")) },
     )
 
     /** The line a "more comments" answer is read for, as RedditParserTest takes it from the post page. */
@@ -161,6 +163,8 @@ class RedditParserFuzzTest {
         val conversation = call("conversation") { RedditParser.conversation(input) }
         val comments = call("comments") { RedditParser.comments(input, "examples") }
         call("comments at") { RedditParser.comments(input, "examples", moreAt) }
+        // A user's page reads the same inputs: header, comments and posts in one walk.
+        call("user feed") { RedditParser.feed(input, "user-spez", nowMillis = 1_000) }
         val next = call("nextPage") { RedditParser.nextPage(input) }
         call("describe") { RedditParser.describe(input) }
         call("headerNote") { RedditParser.headerNote(input) }
@@ -183,6 +187,7 @@ class RedditParserFuzzTest {
         assertNotNull(RedditParser.conversation(seeds[2]))
         assertEquals(2, RedditParser.comments(seeds[3], "examples", moreAt).size)
         assertNotNull(RedditParser.nextPage(seeds[4]))
+        assertEquals(2, RedditParser.feed(seeds[5], "user-spez", nowMillis = 1_000).posts.size)
         // The first run loads the classes and compiles the patterns: not counted against an input.
         seeds.forEach { parse(it) }
 

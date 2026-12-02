@@ -54,6 +54,7 @@ import com.frontr.app.data.settings.SettingsStore
 import com.frontr.app.core.model.MediaItem
 import com.frontr.app.core.model.MediaType
 import com.frontr.app.core.model.Post
+import com.frontr.app.core.model.PostKind
 import com.frontr.app.feature.media.MediaViewer
 import com.frontr.app.ui.component.ErrorPanel
 import com.frontr.app.ui.component.LocalDockPadding
@@ -123,6 +124,8 @@ fun FeedScreen(
     // a saved copy, and it is empty for the avatar, which belongs to no post.
     var viewing by remember { mutableStateOf<Triple<String, List<MediaItem>, Int>?>(null) }
 
+    // A user's page (RedditLink.userKey) is this screen on the user's key: u/ handle, no Follow, comments among the posts.
+    val user = RedditLink.userOfKey(handle)
     val feed = state.feed
     val name = feed?.displayName?.takeIf { it.isNotBlank() && it != handle }
 
@@ -195,7 +198,8 @@ fun FeedScreen(
         ) {
             item(key = "header") {
                 ProfileHeader(
-                    handle = handle,
+                    handle = user ?: handle,
+                    isUser = user != null,
                     name = name,
                     feed = feed,
                     isFollowing = isFollowing,
@@ -254,8 +258,8 @@ fun FeedScreen(
             if (shown.isEmpty()) {
                 if (!state.loading && state.error == null) item(key = "empty") {
                     EmptyZone(
-                        title = "No posts yet",
-                        message = "Pull down to refresh.",
+                        title = if (user != null) "No posts or comments yet" else "No posts yet",
+                        message = if (user != null) "" else "Pull down to refresh.",
                         modifier = Modifier.fillParentMaxHeight(0.5f).padding(horizontal = readable).animateItem()
                     )
                 }
@@ -280,11 +284,16 @@ fun FeedScreen(
                     }
                     return@items
                 }
+                if (post.kind == PostKind.REPLY) {
+                    CommentCard(post, onClick = { onOpenPost(post) }, modifier = Modifier.padding(horizontal = readable).animateItem())
+                    return@items
+                }
                 PostCard(
                     post = post,
                     onClick = { onOpenPost(post) },
                     onOpenProfile = onOpenFeed.takeIf { !post.authorHandle.equals(handle, ignoreCase = true) },
-                    onOpenUser = { name -> RedditLink.userUrl(name)?.let(uriHandler::openUri) },
+                    // The user's own page does not open itself again.
+                    onOpenUser = { name -> if (!name.equals(user, ignoreCase = true)) RedditLink.userUrl(name)?.let(uriHandler::openUri) },
                     onOpenLink = { uriHandler.openUri(it) },
                     onDownload = { downloader.download(it, post.authorHandle, post.permalink) },
                     showStats = settings.showCounts,

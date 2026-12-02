@@ -59,7 +59,8 @@ class RedditApi(
         // A cursor that does not name Reddit's own host (one stored by an old
         // version, say) is dropped: the first page is read instead.
         val next = cursor?.let { "https://${RedditParser.HOST}$it" }?.takeIf { RedditHost.owns(it) }
-        val url = next ?: address ?: RedditLink.subUrl(sub)
+        // A user's key (RedditLink.userKey) is read at the user's own page, a sub's name at the sub's.
+        val url = next ?: address ?: RedditLink.userOfKey(sub)?.let(RedditLink::userUrl) ?: RedditLink.subUrl(sub)
         val kind = if (next == null) RequestLog.Kind.PROFILE else RequestLog.Kind.PAGE
         return when (val read = get(url, kind, sub)) {
             is Outcome.Success -> readPage(log, kind, url) {
@@ -77,17 +78,21 @@ class RedditApi(
                 }
                 // A first page without a single post is not an empty sub, it is
                 // a page Frontr could not read: an interstitial, a block, a change.
-                if (next == null && feed.posts.isEmpty()) {
+                // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/data/reddit/RedditApi.kt#feed
+                // A user with nothing yet has a page with its header and no item: that is an empty page, not an unreadable one.
+                val emptyUser = RedditLink.userOfKey(sub) != null && RedditParser.profileName(page) != null
+                if (next == null && feed.posts.isEmpty() && !emptyUser) {
                     // What the page was, so a log sent in shows it: a sub page
                     // that changed shape, a check page, a notice.
                     log.record(kind, url, "no posts read", httpStatus = 200, bodyBytes = page.length, detail = RedditParser.describe(page))
-                    check(sub, url, page)
+                    // The other ways to read a page are a sub's (partial, old Reddit, RSS): none of them is a user's.
+                    if (RedditLink.userOfKey(sub) == null) check(sub, url, page)
                     Outcome.Failure(AppError.ClientRefused(RedditParser.HOST, 200))
                 } else {
                     // Whether the sub's icon and banner were found, and what
                     // the banner block held, so a log sent in tells a sub
                     // without a banner from a page Frontr misread.
-                    if (next == null) log.record(kind, url, "sub header", detail = RedditParser.headerNote(page))
+                    if (next == null && RedditLink.userOfKey(sub) == null) log.record(kind, url, "sub header", detail = RedditParser.headerNote(page))
                     Outcome.Success(feed)
                 }
             }
@@ -96,7 +101,7 @@ class RedditApi(
                 // a rate limit have nothing to learn from other addresses.
                 val refused = read.error is AppError.ClientRefused || read.error is AppError.ServerError ||
                     read.error is AppError.AccountNotFound || read.error is AppError.AccountUnavailable
-                if (next == null && refused) check(sub, url, null)
+                if (next == null && refused && RedditLink.userOfKey(sub) == null) check(sub, url, null)
                 read
             }
         }

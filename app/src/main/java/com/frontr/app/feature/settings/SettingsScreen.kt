@@ -250,7 +250,6 @@ fun SettingsScreen(
     val mutedStore: MutedWordStore = koinInject()
     val mutedWords by mutedStore.items.collectAsState()
     val mutedCount = if (mutedWords.isEmpty()) "None" else pluralStringResource(R.plurals.muted_words, mutedWords.size, mutedWords.size)
-    val statusTop = WindowInsets.statusBars.getTop(LocalDensity.current)
 
     // Changed in system settings, so read again each time the screen returns.
     var redditLinksOn by remember { mutableStateOf(redditLinksEnabled(context)) }
@@ -284,14 +283,8 @@ fun SettingsScreen(
     // list on a phone, the chosen section's page on a wide window (it starts at the top again for each section).
     val compactScroll = rememberScrollState()
     val detailScroll = rememberSaveable(sectionId, saver = ScrollState.Saver) { ScrollState(0) }
-    // Whether the window is wide, written by the BoxWithConstraints below, so a drag reads the scroll state
-    // FloatingFrame really scrolls (pageCanScroll): a page that fits does not fold the top row.
-    // Ported from https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/feature/settings/SettingsScreen.kt#SettingsScreen
-    // and https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#exitUntilCollapsedScrollBehavior
-    var wideWindow by remember { mutableStateOf(false) }
-    val topBarScroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
-        canScroll = { pageCanScroll(if (wideWindow) detailScroll else compactScroll) }
-    )
+    // Ported from https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#SettingsScreen
+    // not ported: topBarScroll (exitUntilCollapsedScrollBehavior, point 50: the title stays)
 
     LaunchedEffect(Unit) { viewModel.measureStorage() }
 
@@ -600,29 +593,19 @@ fun SettingsScreen(
     // still needs its room when the readable column no longer clears it (see FrontrApp's clearsPill).
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = WidthClass.of(maxWidth) != WidthClass.COMPACT
-        SideEffect { wideWindow = wide }
         val inset = LocalReadableInset.current
         val dockRoom = if (wide && inset >= SideDockClearance) SideDockClearance else 0.dp
         val dockPadding = LocalDockPadding.current
         CompositionLocalProvider(LocalReadableInset provides if (wide) 0.dp else inset) {
-            Box(
-                Modifier.fillMaxSize().padding(start = dockRoom)
-                    .nestedScroll(topBarScroll.nestedScrollConnection)
-            ) {
+            Box(Modifier.fillMaxSize().padding(start = dockRoom)) {
+                // Point 50: the title never moves (no scroll behaviour), the sections fade under it (softEdge).
+                // Ported from https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/component/FloatingPane.kt#FloatingFrame
                 FloatingFrame(
                     bottom = 0.dp,
                     scroll = if (wide) detailScroll else compactScroll,
-                    // The content runs whole under the window's top while the row folds.
-                    softEdge = false,
+                    softEdge = true,
                     // "Settings" small and centred on the top line, no large title: the sections start 16 dp under it.
-                    top = {
-                        Box(
-                            Modifier
-                                // The row and the status bar's height, so it leaves the window whole.
-                                .onSizeChanged { topBarScroll.state.heightOffsetLimit = -(it.height + statusTop).toFloat() }
-                                .offset { IntOffset(0, topBarScroll.state.heightOffset.roundToInt()) }
-                        ) { FloatingTop("Settings") }
-                    }
+                    top = { FloatingTop("Settings") }
                 ) { padding ->
                     if (wide) {
                         SettingsListDetail(

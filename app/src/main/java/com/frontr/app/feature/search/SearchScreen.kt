@@ -9,11 +9,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import com.frontr.app.ui.component.BarTitle
 import com.frontr.app.ui.component.PageGutter
-import com.frontr.app.ui.component.FloatingTopBar
-import androidx.compose.material3.TopAppBarDefaults
-import com.frontr.app.ui.component.plus
+import com.frontr.app.ui.component.FloatingFrame
+import com.frontr.app.ui.component.FloatingTop
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -93,42 +91,59 @@ fun SearchScreen(
         )
     }
 
-    // The bar folds away going down and returns only at the list's top, the list full screen.
-    // Ported from https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#exitUntilCollapsedScrollBehavior
+    // "Search" bare and the field under it, both pinned in FloatingFrame's top as Settings' title; the results scroll
+    // under the pair and fade out (point 55). No bar, no back arrow, no count line.
+    // Ported from https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
+    // and the draft's SearchPageDraftScreenshotTest; NiA's SearchScreen keeps its field above its results the same way:
+    // https://raw.githubusercontent.com/android/nowinandroid/main/feature/search/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/search/impl/SearchScreen.kt#SearchScreen
+    // not ported: NiA's recent searches and its clear-recent action (Frontr keeps no history of searches).
     val listState = rememberLazyListState()
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(canScroll = { pageCanScroll(listState) })
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        // The page's ground is painted under the whole app, see MainActivity.
-        containerColor = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onBackground,
-        topBar = {
-            FloatingTopBar(
-                scrollBehavior = scrollBehavior,
-                title = { BarTitle("Search") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(FrontrIcons.ArrowBack, contentDescription = "Back")
+    // One line, only for a state (requests.md point 42): nothing saved, or no match; the count is in the field.
+    val hint = when {
+        !state.loaded -> null
+        state.savedCount == 0 -> "Nothing saved yet"
+        typed.isBlank() -> null
+        state.results.isEmpty() -> "No saved post matches"
+        else -> null
+    }
+    val placeholder = if (state.loaded && state.savedCount > 0) {
+        pluralStringResource(
+            R.plurals.search_saved_posts, state.savedCount,
+            java.text.NumberFormat.getIntegerInstance().format(state.savedCount)
+        )
+    } else "Search saved posts"
+
+    FloatingFrame(
+        bottom = 0.dp,
+        scroll = listState,
+        softEdge = true,
+        top = {
+            FloatingTop("Search")
+            GlassSearchField(
+                value = typed,
+                onValueChange = viewModel::setQuery,
+                placeholder = placeholder,
+                trailingIcon = {
+                    // Clear fades and widens in once something is typed.
+                    AnimatedVisibility(
+                        visible = typed.isNotEmpty(),
+                        enter = fadeIn() + expandHorizontally(),
+                        exit = fadeOut() + shrinkHorizontally()
+                    ) {
+                        IconButton(onClick = { viewModel.setQuery("") }) {
+                            Icon(FrontrIcons.Close, contentDescription = "Clear")
+                        }
                     }
-                }
+                },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                focusRequester = focusRequester,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = PageGutter)
             )
         }
     ) { padding ->
-        // One line, only for a state (requests.md point 42): nothing saved, or no match; the count is in the field.
-        val hint = when {
-            !state.loaded -> null
-            state.savedCount == 0 -> "Nothing saved yet"
-            typed.isBlank() -> null
-            state.results.isEmpty() -> "No saved post matches"
-            else -> null
-        }
-        val placeholder = if (state.loaded && state.savedCount > 0) {
-            pluralStringResource(
-                R.plurals.search_saved_posts, state.savedCount,
-                java.text.NumberFormat.getIntegerInstance().format(state.savedCount)
-            )
-        } else "Search saved posts"
-
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -136,55 +151,21 @@ fun SearchScreen(
             // the margins of a wide window scrolls too.
             contentPadding = PaddingValues(
                 start = LocalReadableInset.current,
-                end = LocalReadableInset.current
-            ).plus(padding)
+                end = LocalReadableInset.current,
+                top = padding.calculateTopPadding() + 8.dp,
+                bottom = padding.calculateBottomPadding()
+            )
         ) {
-            // The field is the first row of the list, so the whole page scrolls with it.
-            item(key = "field") {
-                GlassSearchField(
-                    value = typed,
-                    onValueChange = viewModel::setQuery,
-                    placeholder = placeholder,
-                    trailingIcon = {
-                        // Clear fades and widens in once something is typed.
-                        AnimatedVisibility(
-                            visible = typed.isNotEmpty(),
-                            enter = fadeIn() + expandHorizontally(),
-                            exit = fadeOut() + shrinkHorizontally()
-                        ) {
-                            IconButton(onClick = { viewModel.setQuery("") }) {
-                                Icon(FrontrIcons.Close, contentDescription = "Clear")
-                            }
-                        }
-                    },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-                    focusRequester = focusRequester,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = PageGutter)
-                )
-            }
-
-            // The hint, or the count of results, under the field, placed with animateItem as the posts are.
-            if (hint != null || state.results.isNotEmpty()) {
+            // The hint, under the field, placed with animateItem as the posts are.
+            if (hint != null) {
                 item(key = "status") {
-                    if (hint != null) {
-                        Text(
-                            hint,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth().padding(32.dp).animateItem()
-                        )
-                    } else {
-                        Text(
-                            if (state.results.size == 1) "1 post" else "${state.results.size} posts",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = PageGutter, vertical = 8.dp).animateItem()
-                        )
-                    }
+                    Text(
+                        hint,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(32.dp).animateItem()
+                    )
                 }
             }
 
@@ -201,6 +182,7 @@ fun SearchScreen(
                     onDownload = { downloader.download(it, post.authorHandle, post.permalink) },
                     showStats = settings.showCounts,
                     onOpenMedia = { index -> viewing = post to index },
+                    marks = typed,
                     modifier = Modifier.animateItem()
                 )
             }

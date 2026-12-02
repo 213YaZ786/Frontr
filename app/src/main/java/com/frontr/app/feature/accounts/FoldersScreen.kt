@@ -198,7 +198,10 @@ fun FoldersScreen(
             label = "New folder",
             snapFraction = settings.foldersButtonSnap,
             onSnapFraction = { fraction -> store.update { it.copy(foldersButtonSnap = fraction) } },
-            onClick = { creating = true }
+            onClick = { creating = true },
+            // Point 57: never moved, it starts at the bottom centre (the bottom edge's middle), within both thumbs' reach.
+            // Ported from https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/accounts/FoldersScreen.kt#FoldersScreen
+            startFraction = 2.5f
         )
     }
 }

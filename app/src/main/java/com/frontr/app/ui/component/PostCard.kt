@@ -72,6 +72,8 @@ fun PostCard(
     onOpenProfile: ((String) -> Unit)? = null,
     /** Opens the user whose name "u/author," shows on a post's header; null leaves the name without a tap. */
     onOpenUser: ((String) -> Unit)? = null,
+    /** The words typed in Search, marked in the title and the text; empty marks nothing. */
+    marks: String = "",
     modifier: Modifier = Modifier
 ) {
     val compact = LocalDisplayPrefs.current.compact
@@ -140,11 +142,12 @@ fun PostCard(
             val title = if (isPost) post.text.substringBefore("\n\n").trim() else ""
             val body = if (isPost) post.text.substringAfter("\n\n", "").trim() else post.text
             if (title.isNotBlank()) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                // Ported from https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/ui/ui-text/samples/src/main/java/androidx/compose/ui/text/samples/AnnotatedStringBuilderSamples.kt#AnnotatedStringBuilderWithStyleSample
+                Text(rememberMarkedText(title, marks), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             }
 
             if (body.isNotBlank()) {
-                Text(body, style = MaterialTheme.typography.bodyLarge)
+                Text(rememberMarkedText(body, marks), style = MaterialTheme.typography.bodyLarge)
             }
 
             if (post.media.isNotEmpty()) {

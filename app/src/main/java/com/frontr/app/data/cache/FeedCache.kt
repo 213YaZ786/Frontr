@@ -5,6 +5,7 @@ import android.content.Context
 import com.frontr.app.core.debug.RequestLog
 import com.frontr.app.core.model.Feed
 import com.frontr.app.core.model.Post
+import com.frontr.app.core.model.PostKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -226,6 +227,8 @@ class FeedCache(
         feedFiles().asSequence()
             .mapNotNull { file -> runCatching { json.decodeFromString<Feed>(file.readText()) }.getOrNull() }
             .flatMap { canonical(it).posts.asSequence() }
+            // A user's comments (kept with the user's page) are not posts: Search finds posts.
+            .filter { it.kind != PostKind.REPLY }
             .distinctBy { it.id }
             .sortedByDescending { it.publishedAtMillis }
             .toList()

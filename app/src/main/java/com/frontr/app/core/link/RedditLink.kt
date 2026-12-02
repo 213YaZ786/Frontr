@@ -12,6 +12,10 @@ package com.frontr.app.core.link
 sealed interface RedditLink {
     data class Sub(val name: String) : RedditLink
 
+    // Ported from https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/core/link/RedditLink.kt#Sub
+    /** A user's page: /user/<name> or /u/<name>, the name as Reddit allows it. */
+    data class User(val name: String) : RedditLink
+
     data class Post(val sub: String?, val id: String) : RedditLink {
         /** The post's id in Frontr, Reddit's own thing id. */
         val thingId: String get() = "t3_$id"
@@ -42,6 +46,7 @@ sealed interface RedditLink {
                         null
                     }
                 }
+                segments.size == 2 && (segments[0].lowercase() == "user" || segments[0].lowercase() == "u") && USER.matches(segments[1]) -> User(segments[1])
                 segments.size >= 2 && segments[0] == "comments" && isPostId(segments[1]) -> Post(null, segments[1].lowercase())
                 else -> null
             }
@@ -59,6 +64,18 @@ sealed interface RedditLink {
         /** A user's page on Reddit, opened through the link sheet; null for a name outside Reddit's own rule. */
         fun userUrl(name: String): String? = if (USER.matches(name)) "https://www.reddit.com/user/$name/" else null
 
+        // Ported from https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/core/link/RedditLink.kt#userUrl
+        // (isSubreddit's rule applied to the key). A sub's name never holds a hyphen, so no sub can take this key and a user
+        // named like a sub keeps its own cache file.
+        fun userKey(name: String): String = USER_KEY + name.lowercase()
+
+        // Ported from https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/core/link/RedditLink.kt#postUrl
+        /** The thing id of the post a comment's or post's address is under, /comments/<id>/ in any of Reddit's forms. */
+        fun threadIdOf(permalink: String): String? = THREAD.find(permalink)?.let { "t3_" + it.groupValues[1].lowercase() }
+
+        /** The user a key names, null when it is a sub's handle. */
+        fun userOfKey(handle: String): String? = handle.removePrefix(USER_KEY).takeIf { handle.startsWith(USER_KEY) && USER.matches(it) }
+
         /** The web address of a post from its thing id. Reddit redirects it to the full permalink. */
         fun postUrl(thingId: String): String = "https://www.reddit.com/comments/${postIdOf(thingId)}/"
 
@@ -67,6 +84,8 @@ sealed interface RedditLink {
 
         private fun isPostId(value: String) = POST_ID.matches(value)
 
+        private const val USER_KEY = "user-"
+        private val THREAD = Regex("/comments/([A-Za-z0-9]{3,12})/")
         private val SUB = Regex("^[A-Za-z0-9][A-Za-z0-9_]{1,20}$")
         private val USER = Regex("^[A-Za-z0-9_-]{3,20}$")
         private val POST_ID = Regex("^[A-Za-z0-9]{3,12}$")

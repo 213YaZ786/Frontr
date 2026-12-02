@@ -180,6 +180,7 @@ object SubscriptionCodec {
                 when (val link = RedditLink.parse(token)) {
                     is RedditLink.Sub -> Entry(link.name)
                     is RedditLink.Post -> link.sub?.let { Entry(it) }
+                    is RedditLink.User -> null
                     null -> if (token.contains("://")) null else Entry(token)
                 }
             }

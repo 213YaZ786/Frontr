@@ -8,7 +8,9 @@ import com.frontr.app.core.model.LinkCard
 import com.frontr.app.core.model.MediaItem
 import com.frontr.app.core.model.MediaType
 import com.frontr.app.core.model.Post
+import com.frontr.app.core.model.PostKind
 import com.frontr.app.core.model.PostStats
+import com.frontr.app.core.model.QuotedPost
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -39,6 +41,7 @@ internal object RedditParser {
      * page starts. [name] is the sub as followed.
      */
     fun feed(html: String, name: String, nowMillis: Long): Feed {
+        RedditLink.userOfKey(name)?.let { return userFeed(html, name, it, nowMillis) }
         val header = tags(html, "shreddit-subreddit-header").firstOrNull()
         val icon = subIcon(html)
         // Every post of a sub's page is the sub's, so each wears its icon.
@@ -58,6 +61,89 @@ internal object RedditParser {
             bio = header?.get("description")?.trim()?.takeIf { it.isNotEmpty() },
             nextCursor = nextPage(html),
             bannerUrl = subBanner(html)
+        )
+    }
+
+    // Ported from https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/data/reddit/RedditParser.kt#feed
+    /**
+     * A user's page, or a further page of it: the header (name, u/ handle, icon, only on the first page), then the
+     * user's posts and comments in the page's own order (Reddit's overview, newest first), and where the next page
+     * starts. [key] is the user as kept (RedditLink.userKey), [user] the name as Reddit gives it.
+     */
+    private fun userFeed(html: String, key: String, user: String, nowMillis: Long): Feed {
+        val icon = profileIcon(html)
+        val items = profileItems(html).map {
+            // A post on the user's own profile belongs to the sub u_<name>, which Reddit shows as u/<name>.
+            if (it.id.startsWith("t3_") && it.authorName.startsWith("u_")) it.copy(authorName = "u/" + it.authorName.removePrefix("u_")) else it
+        }
+        return Feed(
+            handle = key,
+            displayName = profileName(html) ?: user,
+            posts = items,
+            fetchedFromHost = HOST,
+            fetchedAtMillis = nowMillis,
+            avatarUrl = icon,
+            nextCursor = nextPage(html)
+        )
+    }
+
+    /**
+     * The name a user's page shows in its header, null on a page without one (a further page, or not a user's).
+     * Reddit's h1 holds it among hover cards and icons: only its text is kept.
+     */
+    fun profileName(html: String): String? {
+        val at = html.indexOf("data-testid=\"profile-display-name\"").takeIf { it >= 0 } ?: return null
+        val start = html.indexOf('>', at) + 1
+        val end = html.indexOf("</h1>", start).takeIf { it > 0 } ?: return null
+        return decode(html.substring(start, end).replace(Regex("(?is)<(script|style|template)\\b.*?</\\1>"), " ").replace(Regex("<[^<>]+>"), " "))
+            .replace(Regex("\\s+"), " ").trim().takeIf { it.isNotEmpty() }
+    }
+
+    /** The user's icon, the header's img#profile-icon. */
+    fun profileIcon(html: String): String? =
+        tags(html, "img").firstOrNull { it["id"] == "profile-icon" }?.get("src")?.takeIf { it.startsWith("https://") }
+
+    /**
+     * The posts and the comments of a user's page, in the order the page holds them. A post is read as any post,
+     * a comment from its `<shreddit-profile-comment>`: the part up to the next such element is its own.
+     */
+    fun profileItems(html: String): List<Post> {
+        val found = PROFILE_TAG.findAll(html).toList()
+        val seen = mutableSetOf<String>()
+        return found.mapIndexedNotNull { i, m ->
+            val a = attributes(m.groupValues[2])
+            val item = if (m.groupValues[1].equals("shreddit-post", ignoreCase = true)) {
+                post(a, html, body = null)
+            } else {
+                profileComment(a, html.substring(m.range.last + 1, found.getOrNull(i + 1)?.range?.first ?: html.length))
+            }
+            item?.takeIf { seen.add(it.id) }
+        }
+    }
+
+    /**
+     * One comment of a user's page as a reply: its text, the title of the post it is on (in [Post.quoted]), the thread's
+     * address and the sub (or u/ profile) the thread is in, read from that address. [part] is the markup of the
+     * comment, up to the next element. The text sits in the div Reddit marks as rich text (its id has no comment id
+     * in front on this page), read as a comment of a post's page.
+     */
+    private fun profileComment(a: Map<String, String>, part: String): Post? {
+        val id = a["comment-id"]?.takeIf { it.startsWith("t1_") } ?: return null
+        val href = a["href"]?.takeIf { it.startsWith("/") } ?: return null
+        val title = H2_LINK.find(part)?.groupValues?.get(1)?.let(::decode)?.trim().orEmpty()
+        val where = COMMENT_SUB.find(href)?.let { (if (it.groupValues[1] == "r") "r/" else "u/") + it.groupValues[2] }.orEmpty()
+        val at = tags(part, "shreddit-overflow-menu").firstOrNull()?.get("comment-created-timestamp")
+        val permalink = "https://$HOST$href"
+        return Post(
+            id = id,
+            authorHandle = where.lowercase(),
+            authorName = where,
+            text = richText(part, "-post-rtjson-content").orEmpty(),
+            links = richLinks(part, "-post-rtjson-content"),
+            publishedAtMillis = at?.let(::millis) ?: 0L,
+            permalink = permalink,
+            kind = PostKind.REPLY,
+            quoted = QuotedPost(handle = where.lowercase(), name = title, text = "", permalink = permalink)
         )
     }
 
@@ -406,6 +492,15 @@ internal object RedditParser {
         "<(shreddit-comment|faceplate-partial)((?:\\s+[^\\s=>/<]+(?:=(?>\"[^\"]*\"|'[^']*'|[^\\s<>]+))?)*)\\s*/?>",
         RegexOption.IGNORE_CASE
     )
+    // A user's page holds posts and comments in one order: the two elements found in one walk, as TREE_TAG does for a thread.
+    private val PROFILE_TAG = Regex(
+        "<(shreddit-post|shreddit-profile-comment)((?:\\s+[^\\s=>/<]+(?:=(?>\"[^\"]*\"|'[^']*'|[^\\s<>]+))?)*)\\s*/?>",
+        RegexOption.IGNORE_CASE
+    )
+    // The thread's title: the link inside the comment's h2. `[^<>]*` only, as everywhere in this parser.
+    private val H2_LINK = Regex("<h2\\b[^<>]*>\\s*<a\\b[^<>]*>([^<>]*)</a>", setOf(RegexOption.IGNORE_CASE))
+    // Where a comment's thread is: /r/<sub>/ or /user/<name>/ (a thread on a profile) at the start of its address.
+    private val COMMENT_SUB = Regex("^/(r|user)/([A-Za-z0-9_-]+)/")
     // A name starts where no name character precedes it: else every position of a long run of letters (a 100 KB
     // attribute value) is tried as a start and reads the whole run to the end, quadratic (RedditParserFuzzTest).
     private val ATTRIBUTE = Regex("""(?<![a-zA-Z0-9:-])([a-zA-Z][a-zA-Z0-9:-]*)="([^"]*)"""")

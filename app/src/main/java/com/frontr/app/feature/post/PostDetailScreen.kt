@@ -1,6 +1,16 @@
 package com.frontr.app.feature.post
 
-import com.frontr.app.ui.component.ZoneSurface
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import com.frontr.app.ui.component.FloatingFrame
+import com.frontr.app.ui.component.PageGutter
+import com.frontr.app.ui.component.navigationBarBottom
+import com.frontr.app.ui.component.relativeTime
 import androidx.compose.ui.graphics.Color
 import com.frontr.app.ui.component.RejectOnFailure
 import com.frontr.app.ui.component.LoadingMark
@@ -122,41 +132,17 @@ fun PostDetailScreen(
 
     val post = state.post
 
-    // The bar folds away going down and returns going up, the list full screen.
-    // Port: https://github.com/213YaZ786/MTGA/blob/main/app/src/main/java/com/mtga/app/feature/post/PostDetailScreen.kt#PostDetailScreen
-    // Returns only at the list's top, so it never covers the comments:
-    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#exitUntilCollapsedScrollBehavior
+    // No top capsule (point 54): the system back returns, Share and Copy link are among the post's own buttons. The
+    // page's ground is painted under the whole app, see MainActivity; the list scrolls full screen, its top edge
+    // fading under the status bar as FloatingFrame's softEdge does for SettingsScreen and SearchScreen.
+    // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt#PostDetailScreen
+    // (its Scaffold and FloatingTopBar left out; onBack stays in the route's signature).
     val listState = rememberLazyListState()
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(canScroll = { pageCanScroll(listState) })
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        // The page's ground is painted under the whole app, see MainActivity.
-        containerColor = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onBackground,
-        topBar = {
-            FloatingTopBar(
-                scrollBehavior = scrollBehavior,
-                title = { BarTitle("Post") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(FrontrIcons.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                actions = {
-                    if (post != null) {
-                        IconButton(onClick = { share(context, viewModel.shareLink(post)) }) {
-                            Icon(FrontrIcons.Share, contentDescription = "Share")
-                        }
-                    }
-                }
-            )
-        }
-    ) { padding ->
+    Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) {
             when {
-                post != null -> ConversationView(
+                post != null -> PostPage(
                     listState = listState,
-                    contentPadding = padding,
                     post = post,
                     thread = state.thread,
                     loadingMore = state.loadingMore,
@@ -188,9 +174,50 @@ fun PostDetailScreen(
 }
 
 /**
+ * The page itself, the screen's pieces over data handed in (the screenshot test draws it with fixed data): the frame
+ * with its soft top edge under the status bar, then the conversation. The frame is the one SearchScreen uses; the body
+ * is PostDetailScreen's Scaffold content, ported from
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt#PostDetailScreen
+ */
+@Composable
+internal fun PostPage(
+    listState: LazyListState,
+    post: Post,
+    thread: ThreadState,
+    loadingMore: Set<String>,
+    failedMore: Set<String>,
+    onLoadMore: (CommentLine.More) -> Unit,
+    onOpenProfile: (String) -> Unit,
+    onOpenPost: (Post) -> Unit,
+    onRetry: () -> Unit,
+    shareLink: String
+) {
+    FloatingFrame(
+        bottom = navigationBarBottom(),
+        scroll = listState,
+        softEdge = true,
+        top = {}
+    ) { padding ->
+        ConversationView(
+            listState = listState,
+            contentPadding = padding,
+            post = post,
+            thread = thread,
+            loadingMore = loadingMore,
+            failedMore = failedMore,
+            onLoadMore = onLoadMore,
+            onOpenProfile = onOpenProfile,
+            onOpenPost = onOpenPost,
+            onRetry = onRetry,
+            shareLink = shareLink
+        )
+    }
+}
+
+/**
  * The post in the middle of its conversation: what it answers above, then
  * the post itself in full, the author's own thread, and the comments as a
- * tree, each answer set in under the comment it answers.
+ * tree on the page, each answer set in under the comment it answers.
  */
 @Composable
 private fun ConversationView(
@@ -245,9 +272,13 @@ private fun ConversationView(
         // margins of a wide window scrolls too.
         contentPadding = PaddingValues(
             start = LocalReadableInset.current,
-            end = LocalReadableInset.current
+            end = LocalReadableInset.current,
+            top = PageGutter
         ).plus(contentPadding)
     ) {
+        // The cards of earlier posts carry their own margin; the post, the heading and the comments sit on the page's
+        // gutter, so one line runs down the screen.
+        val gutter = Modifier.padding(horizontal = PageGutter)
         val ancestors = conversation?.ancestors.orEmpty()
         if (ancestors.isNotEmpty()) {
             item(key = "earlier") { SectionLabel("Earlier in the conversation") }
@@ -256,6 +287,7 @@ private fun ConversationView(
 
         item(key = "main") {
             PostBody(
+                modifier = gutter,
                 post = post,
                 showCounts = settings.showCounts,
                 onOpenProfile = onOpenProfile,
@@ -270,7 +302,26 @@ private fun ConversationView(
             items(continuation, key = { "t" + it.id }) { ReplyCard(it) }
         }
 
-        item(key = "replieslabel") { SectionLabel("Replies") }
+        // One heading for every state, centred (point 54): the count Reddit gave, or "No comments yet" alone. It replaces
+        // SectionLabel("Replies") and the "No replies yet." line of
+        // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt#PostDetailScreen
+        val lines = (thread as? ThreadState.Ready)?.conversation?.comments
+        val shown = lines?.count { it is CommentLine.Reply } ?: 0
+        item(key = "commentsheading") {
+            val count = post.stats?.replies ?: shown.takeIf { lines != null }
+            Text(
+                when {
+                    lines != null && lines.isEmpty() -> "No comments yet"
+                    count == null -> "Comments"
+                    count == 1 -> "1 comment"
+                    else -> "${java.text.NumberFormat.getIntegerInstance().format(count)} comments"
+                },
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = gutter.fillMaxWidth().padding(vertical = 20.dp)
+            )
+        }
 
         when (thread) {
             ThreadState.Loading -> item(key = "loading") {
@@ -280,14 +331,14 @@ private fun ConversationView(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     LoadingMark(size = 22.dp)
-                    Text("Loading replies", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Loading comments", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
 
             is ThreadState.Failed -> item(key = "failed") {
                 val presentation = thread.error.present()
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(24.dp),
+                    modifier = gutter.fillMaxWidth().padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -311,27 +362,22 @@ private fun ConversationView(
             }
 
             is ThreadState.Ready -> {
-                val lines = thread.conversation.comments
-                if (lines.isEmpty()) {
-                    item(key = "noreplies") {
-                        Text(
-                            "No replies yet.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth().padding(24.dp)
-                        )
-                    }
-                }
-                lines.forEach { line ->
+                thread.conversation.comments.forEach { line ->
                     // Answers sit in under what they answer, a few levels deep
                     // at most, so a long exchange still has room to read.
-                    val indent = Modifier.padding(start = (INDENT_STEP * line.depth.coerceAtMost(MAX_INDENT)).dp)
+                    val depth = line.depth.coerceIn(0, MAX_INDENT)
                     when (line) {
                         is CommentLine.Reply -> item(key = "c" + line.post.id) {
                             // A comment has no page of its own in Frontr: a tap
-                            // opens nothing, its links and pictures still do.
-                            ReplyCard(line.post, onClick = {}, modifier = indent)
+                            // opens nothing, its name, links and pictures still do.
+                            Comment(
+                                post = line.post,
+                                depth = depth,
+                                modifier = gutter,
+                                onOpenProfile = { name -> RedditLink.userUrl(name)?.let(uriHandler::openUri) },
+                                onOpenMedia = { index -> viewing = line.post to index },
+                                downloader = downloader
+                            )
                         }
                         is CommentLine.More -> item(key = "m" + line.cursor) {
                             MoreComments(
@@ -340,7 +386,7 @@ private fun ConversationView(
                                 failed = line.cursor in failedMore,
                                 onLoad = { onLoadMore(line) },
                                 onOpenOnReddit = { LinkRouter.openOutside(context, post.permalink) },
-                                modifier = indent
+                                modifier = gutter.padding(start = (INDENT_STEP * depth).dp)
                             )
                         }
                     }
@@ -366,7 +412,8 @@ private fun MoreComments(
 ) {
     if (more.topLevel && !failed) LaunchedEffect(more.cursor) { onLoad() }
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        // On the page's gutter like the comments around it (the caller's modifier carries it).
+        modifier = modifier.fillMaxWidth().padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp, if (more.topLevel) Alignment.CenterHorizontally else Alignment.Start),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -387,8 +434,117 @@ private fun MoreComments(
     }
 }
 
-private const val INDENT_STEP = 14
+// A reply is set in 16 dp per depth (point 54).
+private const val INDENT_STEP = 16
 private const val MAX_INDENT = 5
+
+/**
+ * A comment on the page, no card: it opens nothing. The author's icon (32 dp), "u/name," in titleSmall and the time in
+ * bodyMedium on one line, the text, the score under it. A reply is set in 16 dp per depth with a 2 dp thread line
+ * (outlineVariant) on its start side, drawn as AndroidX's MatchParentDividerForText does: a Row of intrinsic minimum
+ * height whose divider fills it. The name's tap target, the linkified text, the media and the link card are PostBody's:
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt#PostBody
+ * https://github.com/androidx/androidx/blob/androidx-main/compose/foundation/foundation-layout/samples/src/main/java/androidx/compose/foundation/layout/samples/IntrinsicSample.kt#MatchParentDividerForText
+ * Its layout is the draft's, from Infinity's item_comment.xml (author_icon, author, content, score).
+ * not ported: MatchParentDividerForText's two sample texts (the Row, the weight and the divider are taken)
+ * not ported: PostBody's title, context line, quote block, full date, stats line and the action buttons (a comment has none)
+ */
+@Composable
+private fun Comment(
+    post: Post,
+    depth: Int,
+    onOpenProfile: (String) -> Unit,
+    onOpenMedia: (Int) -> Unit,
+    downloader: MediaDownloader,
+    modifier: Modifier = Modifier
+) {
+    val uriHandler = LocalUriHandler.current
+    val author = post.authorName.removePrefix("u/")
+    Row(
+        modifier
+            .fillMaxWidth()
+            .padding(start = (INDENT_STEP * (depth - 1).coerceAtLeast(0)).dp, bottom = 16.dp)
+            .height(IntrinsicSize.Min)
+    ) {
+        if (depth > 0) {
+            Box(
+                Modifier.width(2.dp).fillMaxHeight().clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.outlineVariant)
+            )
+            Spacer(Modifier.width((INDENT_STEP - 2).dp))
+        }
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Avatar(url = post.avatarUrl, name = author, size = 32.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                // Its own tap target, not widened to 48 dp over the time beside it
+                // (ViewConfiguration.minimumTouchTargetSize, as in PostBody's header).
+                val viewConfiguration = LocalViewConfiguration.current
+                val exactTouch = remember(viewConfiguration) {
+                    object : ViewConfiguration by viewConfiguration {
+                        override val minimumTouchTargetSize: DpSize = DpSize.Zero
+                    }
+                }
+                CompositionLocalProvider(LocalViewConfiguration provides exactTouch) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            post.authorName,
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .clip(ShapeDefaults.Small)
+                                .semantics { contentDescription = "Open u/$author" }
+                                .clickable(role = Role.Button) {
+                                    RedditLink.userUrl(author)?.let(uriHandler::openUri)
+                                }
+                        )
+                        Text(
+                            // The comma is drawn outside the name's clipped tap target, which cut its tail.
+                            ", ${relativeTime(post.publishedAtMillis)}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+                val linkColor = MaterialTheme.colorScheme.primary
+                val annotated = remember(post.id, post.text, post.links, linkColor) {
+                    linkify(post.text, post.links, linkColor, onOpenProfile)
+                }
+                SelectionContainer {
+                    Text(annotated, style = MaterialTheme.typography.bodyLarge)
+                }
+                if (post.media.isNotEmpty()) {
+                    MediaBlock(
+                        post = post,
+                        onDownload = { downloader.download(it, post.authorHandle, post.permalink) },
+                        onOpen = onOpenMedia
+                    )
+                }
+                post.card?.let { card ->
+                    LinkCardBlock(card = card, onClick = { card.url?.let(uriHandler::openUri) })
+                }
+                post.stats?.likes?.let { score ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Icon(
+                            FrontrIcons.Heart,
+                            contentDescription = "Score",
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            compactCount(score),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun SectionLabel(text: String) {
@@ -403,6 +559,7 @@ private fun SectionLabel(text: String) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PostBody(
+    modifier: Modifier = Modifier,
     post: Post,
     showCounts: Boolean,
     onOpenProfile: (String) -> Unit,
@@ -413,16 +570,9 @@ private fun PostBody(
     val uriHandler = LocalUriHandler.current
     val downloader: MediaDownloader = koinInject()
 
-    // The same zone a post gets in a list, so the opened post reads as the
-    // same object, only larger.
-    ZoneSurface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-        shape = ShapeDefaults.ExtraLarge
-    ) {
+    // The post straight on the page (point 54): it is no tap target as a whole, so no zone around it.
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+        modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         post.contextLine()?.let { ContextLine(it, icon = if (post.isPinned) FrontrIcons.Pin else null) }
@@ -459,17 +609,30 @@ private fun PostBody(
                             }
                         }
                         CompositionLocalProvider(LocalViewConfiguration provides exactTouch) {
-                            Text(
-                                "u/$author",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .clip(ShapeDefaults.Small)
-                                    .semantics { contentDescription = "Open u/$author" }
-                                    .clickable(role = Role.Button) {
-                                        RedditLink.userUrl(author)?.let(uriHandler::openUri)
-                                    }
-                            )
+                            Row {
+                                Text(
+                                    "u/$author",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .weight(1f, fill = false)
+                                        .clip(ShapeDefaults.Small)
+                                        .semantics { contentDescription = "Open u/$author" }
+                                        .clickable(role = Role.Button) {
+                                            RedditLink.userUrl(author)?.let(uriHandler::openUri)
+                                        }
+                                )
+                                Text(
+                                    // The comma is outside the clipped tap target, which cut its tail.
+                                    ", ${relativeTime(post.publishedAtMillis)}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
                 }
@@ -533,7 +696,7 @@ private fun PostBody(
         }
 
         post.stats?.takeIf { showCounts }?.let { stats ->
-            StatsLine(stats)
+            StatsLine(stats, showReplies = false)
         }
 
         val url = post.permalink
@@ -550,7 +713,6 @@ private fun PostBody(
             BoldButton(onClick = { copy(context, shareLink) }) { Text("Copy link") }
         }
     }
-    }
 }
 
 /**
@@ -563,9 +725,10 @@ private fun PostBody(
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun StatsLine(stats: PostStats) {
+internal fun StatsLine(stats: PostStats, showReplies: Boolean = true) {
     val formatPostStatCount = ::compactCount
-    val pluralizedReplies = stats.replies?.let { pluralStringResource(R.plurals.post_replies, it, formatPostStatCount(it)) }
+    // showReplies off: the page's "N comments" heading carries the count (point 54).
+    val pluralizedReplies = stats.replies?.takeIf { showReplies }?.let { pluralStringResource(R.plurals.post_replies, it, formatPostStatCount(it)) }
     val pluralizedReposts = stats.reposts?.let { pluralStringResource(R.plurals.post_reposts, it, formatPostStatCount(it)) }
     val pluralizedQuotes = stats.quotes?.let { pluralStringResource(R.plurals.post_quotes, it, formatPostStatCount(it)) }
     val pluralizedLikes = stats.likes?.let { pluralStringResource(R.plurals.post_likes, it, formatPostStatCount(it)) }

@@ -146,6 +146,7 @@ class AccountsViewModel(
             return when (val link = RedditLink.parse(url)) {
                 is RedditLink.Sub -> link.name.lowercase()
                 is RedditLink.Post -> link.sub?.lowercase()
+                is RedditLink.User -> null
                 null -> null
             }
         }

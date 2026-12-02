@@ -471,8 +471,7 @@ internal fun TileFace(
                     textAlign = TextAlign.Center,
                     fontSize = nameSize
                 ),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+                // Point 50: never ellipsised, the state wraps whole at 200 %.
                 modifier = Modifier.padding(top = 2.dp).clearAndSetSemantics {}
             )
             below?.invoke()
