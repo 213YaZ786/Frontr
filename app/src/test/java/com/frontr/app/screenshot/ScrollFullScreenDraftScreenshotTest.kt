@@ -327,7 +327,7 @@ class ScrollFullScreenDraftScreenshotTest : ScreenshotBase() {
             ) {
                 SettingsHeaderSpacer(padding)
                 Spacer(Modifier.height(if (mode == Mode.Now) 24.dp else 16.dp))
-                SettingsFoldedSections(sections, open = appearance, onOpen = {}) { SettingsTileGrid(tiles) {} }
+                SettingsFoldedSections(sections, open = appearance, onOpen = {}) { SettingsTileGrid(tiles) }
                 Spacer(Modifier.height(24.dp))
                 // A long page, so the list has room to scroll on any window.
                 Spacer(Modifier.height(240.dp))

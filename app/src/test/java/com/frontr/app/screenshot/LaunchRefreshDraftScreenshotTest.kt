@@ -81,19 +81,20 @@ class LaunchRefreshDraftScreenshotTest : ScreenshotBase() {
     @After
     fun stopKoinAgain() = stopKoin()
 
-    // The Reading section's tiles, as SettingsScreen builds them (fixed values), the new one among them.
+    // The Reading section's tiles, as SettingsScreen builds them (fixed values), the new one among them. Each opens
+    // something in the app, so each carries an onClick: without one the kit draws a tile as the page's text.
     private fun tiles(stop: SyncFrequency) = listOf(
         SettingsActionTile(
             id = "startTab", name = "Start on", title = "Start on", icon = FrontrIcons.Home,
-            value = "Home", summary = "Home"
+            value = "Home", summary = "Home", onClick = {}
         ),
         SettingsActionTile(
             id = "refreshLaunch", name = "Refresh at launch", title = "Refresh at launch", icon = SettingsIcons.Timer,
-            value = stop.tile, summary = stop.line
+            value = stop.tile, summary = stop.line, onClick = {}
         ),
         SettingsActionTile(
             id = "redditLinks", name = "Reddit links", title = "Open Reddit links in Frontr", icon = SettingsIcons.Link,
-            value = "Off", summary = "Turn on Open supported links"
+            value = "Off", summary = "Turn on Open supported links", onClick = {}
         )
     )
 
@@ -117,7 +118,7 @@ class LaunchRefreshDraftScreenshotTest : ScreenshotBase() {
     private fun Reading(start: SyncFrequency, open: Boolean) {
         Column(Modifier.fillMaxWidth().statusBarsPadding()) {
             SettingsSectionTitle("Reading")
-            SettingsTileGrid(tiles(start)) {}
+            SettingsTileGrid(tiles(start))
         }
         if (open) {
             var stop by remember { mutableStateOf(start) }

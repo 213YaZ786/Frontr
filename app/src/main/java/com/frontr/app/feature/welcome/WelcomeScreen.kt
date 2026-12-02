@@ -85,7 +85,6 @@ import com.frontr.app.ui.component.GlassMenu
 import com.frontr.app.ui.component.LoadingMark
 import com.frontr.app.ui.component.SelectableDropdownMenuItem
 import com.frontr.app.ui.component.SetupTile
-import com.frontr.app.ui.component.SetupTileDialog
 import com.frontr.app.ui.component.SetupTileGrid
 import com.frontr.app.ui.icon.FrontrIcons
 import org.koin.androidx.compose.koinViewModel
@@ -338,16 +337,11 @@ fun WelcomeScreen(
     val reopened = remember { store.current.welcomeSeen }
     val setup = rememberSetup()
     val steps = setup.tiles
-    // The tile whose long press is open (its id), "" when none.
-    var explained by rememberSaveable { mutableStateOf("") }
     val close = { setup.dialog.value = OpenDialog.NONE }
 
-    // Start lands on Subreddits while nobody is followed, where a name is typed (the old guide's last Next).
-    WelcomeContent(steps, reopened, onStart = { origin -> onStart(followed.accounts.value.isEmpty(), origin) }) { explained = it.id }
-
-    steps.firstOrNull { it.id == explained }?.let { tile ->
-        SetupTileDialog(tile, onDismiss = { explained = "" })
-    }
+    // Start lands on Subreddits while nobody is followed, where a name is typed (the old guide's last Next). A tile's
+    // long press does what its tap does (the kit's TileFace), so no pane explains it.
+    WelcomeContent(steps, reopened, onStart = { origin -> onStart(followed.accounts.value.isEmpty(), origin) })
 
     when (setup.dialog.value) {
         OpenDialog.NONE -> Unit
@@ -381,7 +375,7 @@ fun WelcomeScreen(
  * is required, the round StartCookie is the one button).
  */
 @Composable
-internal fun WelcomeContent(tiles: List<SetupTile>, reopened: Boolean, onStart: (origin: Offset) -> Unit, onExplain: (SetupTile) -> Unit = {}) {
+internal fun WelcomeContent(tiles: List<SetupTile>, reopened: Boolean, onStart: (origin: Offset) -> Unit) {
     val steps = tiles
     // WhatsNewView's body: the scrolling content is a block centred in the window when shorter than it (the viewport is
     // the minimum height of the block). Drawn over the whole window, so it keeps clear of the system bars itself.
@@ -411,7 +405,7 @@ internal fun WelcomeContent(tiles: List<SetupTile>, reopened: Boolean, onStart: 
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
                 Spacer(Modifier.height(24.dp))
-                SetupTileGrid(steps, onExplain)
+                SetupTileGrid(steps)
                 Spacer(Modifier.height(40.dp))
                 StartCookie(description = if (reopened) "Done" else "Start", onClick = onStart)
                 Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))

@@ -24,13 +24,10 @@ import com.frontr.app.di.appModule
 import com.frontr.app.feature.accounts.DeleteFolderDialog
 import com.frontr.app.feature.feed.ProfileHeader
 import com.frontr.app.feature.settings.SettingsScreen
-import com.frontr.app.feature.welcome.WelcomeContent
-import com.frontr.app.feature.welcome.rememberSetupTiles
 import com.frontr.app.navigation.LocalReadableInset
 import com.frontr.app.navigation.ReadableScroll
 import com.frontr.app.ui.component.ErrorPanel
 import com.frontr.app.ui.component.FolderDialog
-import com.frontr.app.ui.component.SetupTileDialog
 import com.frontr.app.ui.glass.LocalGlass
 import com.frontr.app.ui.glass.glassGround
 import com.frontr.app.ui.glass.rememberGlassLook
@@ -52,20 +49,16 @@ import org.robolectric.annotation.GraphicsMode
  * Every dialog and panel whose words requests.md point 67 cut down to a title, one short line and the buttons, drawn by
  * the app's own composables: the error panel of a sub's page (ErrorPanel, as FeedScreen calls it), Delete folder
  * (FoldersScreen.kt's DeleteFolderDialog), New folder of the filing dialog (FolderDialog after a tap on New folder, as
- * AccountsScreen calls it), the Settings tiles' dialogs (a long press on a tile of the real SettingsScreen, as
- * SettingsScreenshotTest draws it with the app's Koin module), Clear saved posts (a tap on Saved posts) and the guide's
- * tile dialogs (SetupTileDialog over WelcomeContent with the real tiles of rememberSetupTiles). The dialogs are real
- * windows, so their pictures are the window's, as AlertDraftScreenshotTest takes them (captureEdgeWindow).
+ * AccountsScreen calls it) and Clear saved posts (a tap on Saved posts of the real SettingsScreen, as
+ * SettingsScreenshotTest draws it with the app's Koin module). No Settings or guide tile opens a pane any more (point
+ * 69: a tile's tap or long press does what the tile does). The dialogs are real windows, so their pictures are the
+ * window's, as AlertDraftScreenshotTest takes them (captureEdgeWindow).
  * Pictures: error_panel_offline and error_panel_refused (phone and tablet, light and dark, refused at 200 % and 360 dp),
  * folders_delete_dialog (the same four, and _edge_font200), folders_delete_dialog_one and _empty, folder_dialog_new
- * (phone light and _edge_font200), settings_tile_<id> for each tile whose line changed and that opens a dialog (an
- * action tile, or a switch tile dimmed by another setting), settings_clear_saved_posts,
- * guide_tile_<id> for each guide tile, each on a phone by day, the longest at 200 % too. Not drawn: the sizes of Saved
- * posts, Saved media and Cached images (measured off the main thread, so a picture would catch them mid-way) and
- * Frontr's version tile (its title moves with every release).
+ * (phone light and _edge_font200), settings_clear_saved_posts, each on a phone by day.
  * The sections, tiles and buttons are acted on as Compose's testing guide acts on a node found by its text or
- * description, through their own OnClick and OnLongClick actions (combinedClickable's "Explain"): no position on screen
- * is needed and no ripple is left for a picture to catch mid-way
+ * description, through their own OnClick action: no position on screen is needed and no ripple is left for a picture
+ * to catch mid-way
  * https://developer.android.com/develop/ui/compose/testing/interactions
  * Ports:
  * https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/AlertDraftScreenshotTest.kt#captureEdgeWindow
@@ -149,38 +142,6 @@ class DialogLinesScreenshotTest : ScreenshotBase() {
         }
     }
 
-    // Settings: each section opened, then each tile's dialog by a long press, closed by Done. Only the action tiles and
-    // the dimmed switch tiles open one: a switch tile that can toggle toggles on its tap and its long press (SettingsTiles'
-    // SwitchTileView), so Pure black, Glass effects, Show counts, Compact posts, Square avatars, the three Media
-    // switches, Keep my place and Check for new posts have no dialog to draw. Wi-Fi only, Notify about new posts and
-    // Update by itself are dimmed here (Check for new posts is off by default, Store is not installed).
-    @Test
-    fun settingsAppearance() = settingsTiles("Appearance", "textSize" to "Text size")
-
-    @Test
-    fun settingsReading() = settingsTiles("Reading", "redditLinks" to "Open Reddit links in Frontr")
-
-    @Test
-    fun settingsBackground() = settingsTiles(
-        "Background updates",
-        "syncWifi" to "Wi-Fi only", "notify" to "Notify about new posts", "frequency" to "Frequency"
-    )
-
-    @Test
-    fun settingsStorage() = settingsTiles("Storage", "keep" to "Keep posts")
-
-    @Test
-    fun settingsSubreddits() = settingsTiles("Subreddits", "export" to "Export subreddits", "import" to "Import subreddits")
-
-    @Test
-    fun settingsSupport() = settingsTiles("Support", "log" to "Activity log")
-
-    @Test
-    fun settingsAbout() = settingsTiles("About", "thanks" to "Thanks", "self" to "Update by itself")
-
-    @Test
-    fun settingsThanksEdge() = settingsTiles("About", "thanks" to "Thanks", fontScale = 2f, variant = "edge_font200")
-
     // Clear saved posts: a tap on the Saved posts tile.
     @Test
     fun settingsClearSavedPosts() = onPhone {
@@ -189,46 +150,6 @@ class DialogLinesScreenshotTest : ScreenshotBase() {
         compose.onAllNodesWithContentDescription("Saved posts").onFirst().performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
         shot("settings_clear_saved_posts_phone_light")
-    }
-
-    // The guide's tiles, as WelcomeScreen builds them, each with the dialog its long press opens.
-    @Test
-    fun guideTiles() = onPhone {
-        listOf("media", "refresh", "updates", "notify", "links").forEach { id ->
-            drawn { GuideWith(id) }
-            shot("guide_tile_${id}_phone_light")
-        }
-    }
-
-    @Test
-    fun guideTilesEdge() = onPhone(fontScale = 2f) {
-        drawn { GuideWith("updates") }
-        shot("guide_tile_updates_edge_font200")
-    }
-
-    @Composable
-    private fun GuideWith(id: String) {
-        val tiles = rememberSetupTiles()
-        WelcomeContent(tiles, reopened = true, onStart = {})
-        tiles.firstOrNull { it.id == id }?.let { SetupTileDialog(it, onDismiss = {}) }
-    }
-
-    private fun settingsTiles(
-        section: String,
-        vararg tiles: Pair<String, String>,
-        fontScale: Float = 1f,
-        variant: String = "phone_light"
-    ) = onPhone(fontScale) {
-        drawn { SettingsScreen(onOpenDebugLog = {}, onOpenWelcome = {}, onOpenSavedMedia = {}) }
-        openSection(section)
-        tiles.forEach { (id, title) ->
-            // A tile's description is its title (SettingsTiles' TileFace semantics).
-            compose.onAllNodesWithContentDescription(title).onFirst().performSemanticsAction(SemanticsActions.OnLongClick)
-            compose.waitForIdle()
-            shot("settings_tile_${id}_$variant")
-            compose.onNode(hasText("Done") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
-            compose.waitForIdle()
-        }
     }
 
     // SettingsScreenshotTest's tap, through the row's own OnClick action: a touch would leave the row's ripple, which the

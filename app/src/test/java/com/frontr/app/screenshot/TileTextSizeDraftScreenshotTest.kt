@@ -84,22 +84,24 @@ class TileTextSizeDraftScreenshotTest : ScreenshotBase() {
         ),
         SettingsActionTile(
             id = "frequency", name = "Frequency", title = "Frequency", icon = SettingsIcons.Timer,
-            value = "Every 30 minutes", summary = ""
+            value = "Every 30 minutes", summary = "", onClick = {}
         )
     )
 
+    // The tiles that open something in the app carry an onClick, as SettingsScreen gives them: without one the kit draws
+    // a tile as the page's text (Thanks).
     private val about: List<SettingsTile> = listOf(
         SettingsActionTile(
             id = "guide", name = "Guide", title = "Guide", icon = FrontrIcons.Play,
-            value = "All set", summary = ""
+            value = "All set", summary = "", onClick = {}
         ),
         SettingsActionTile(
             id = "updates", name = "Updates", title = "Updates", icon = SettingsIcons.Update,
-            value = "Notify me", summary = ""
+            value = "Notify me", summary = "", onClick = {}
         ),
         SettingsActionTile(
             id = "source", name = "Source code", title = "Source code", icon = SettingsIcons.Code,
-            value = "github.com/213YaZ786/Frontr", summary = ""
+            value = "github.com/213YaZ786/Frontr", summary = "", onClick = {}
         ),
         SettingsActionTile(
             id = "thanks", name = "Thanks", title = "Thanks", icon = FrontrIcons.Heart,
@@ -123,9 +125,9 @@ class TileTextSizeDraftScreenshotTest : ScreenshotBase() {
     private fun Settings() {
         Column(Modifier.fillMaxWidth().statusBarsPadding()) {
             SettingsSectionTitle("Background")
-            SettingsTileGrid(background) {}
+            SettingsTileGrid(background)
             SettingsSectionTitle("About")
-            SettingsTileGrid(about) {}
+            SettingsTileGrid(about)
         }
     }
 

@@ -207,7 +207,7 @@ class KeepPlaceDraftScreenshotTest : ScreenshotBase() {
                                 detailScroll = detailScroll,
                                 detail = {
                                     SettingsSectionTitle(reading.title)
-                                    SettingsTileGrid(tiles) {}
+                                    SettingsTileGrid(tiles)
                                 }
                             )
                         } else {
@@ -220,7 +220,7 @@ class KeepPlaceDraftScreenshotTest : ScreenshotBase() {
                                 com.frontr.app.ui.component.SettingsHeaderSpacer(padding)
                                 Spacer(Modifier.height(16.dp))
                                 SettingsSectionTitle(reading.title)
-                                SettingsTileGrid(tiles) {}
+                                SettingsTileGrid(tiles)
                                 Spacer(Modifier.height(24.dp))
                             }
                         }

@@ -88,7 +88,6 @@ import com.frontr.app.ui.component.SettingsSection
 import com.frontr.app.ui.component.SettingsSectionTitle
 import com.frontr.app.ui.component.SettingsSwitchTile
 import com.frontr.app.ui.component.SettingsTile
-import com.frontr.app.ui.component.SettingsTileDialogs
 import com.frontr.app.ui.component.SettingsTileGrid
 import com.frontr.app.ui.component.SideDockClearance
 import com.frontr.app.ui.component.SyncFrequency
@@ -272,8 +271,6 @@ fun SettingsScreen(
         onDispose { lifecycle.removeObserver(observer) }
     }
     var dialog by rememberSaveable { mutableStateOf(OpenDialog.NONE) }
-    // The tile whose long press is open (its id), "" when none.
-    var tileId by rememberSaveable { mutableStateOf("") }
     var sectionId by rememberSaveable { mutableStateOf(APPEARANCE.id) }
     val section = SECTIONS.first { it.id == sectionId }
     // On a phone every section starts folded; the one open stays open across a turn of the screen.
@@ -404,7 +401,7 @@ fun SettingsScreen(
             ),
             SettingsSwitchTile(
                 id = "syncWifi", name = "Wi-Fi only", title = "Wi-Fi only", icon = SettingsIcons.Wifi,
-                // Dimmed with Check for new posts off: the same line as the notify and frequency tiles.
+                // Not drawn with Check for new posts off (the kit's isVisible), as Notify and Frequency.
                 summary = if (!settings.backgroundSync) "Needs Check for new posts" else "No mobile data for background checks",
                 checked = settings.syncOnWifiOnly, enabled = settings.backgroundSync,
                 onChange = viewModel::setWifiOnly
@@ -489,18 +486,16 @@ fun SettingsScreen(
                 onClick = { dialog = OpenDialog.MUTED_WORDS }
             )
         ),
-        BACKGROUND to listOf(
+        // Shown only while Check for new posts is on, as the kit hides the switch tiles that depend on it (androidx
+        // Preference's setVisible, iOS's Settings):
+        // https://github.com/androidx/androidx/blob/androidx-main/preference/preference/src/main/java/androidx/preference/Preference.java#setVisible
+        BACKGROUND to listOfNotNull(
             SettingsActionTile(
                 id = "frequency", name = "Frequency", title = "Frequency", icon = SettingsIcons.Timer,
                 value = intervalLabel(settings.syncIntervalMinutes),
-                summary = if (settings.backgroundSync) {
-                    "Checks run " + intervalLabel(settings.syncIntervalMinutes).replaceFirstChar { it.lowercase() }
-                } else {
-                    "Needs Check for new posts"
-                },
-                // Depends on the switch above: a tap then only explains.
-                onClick = if (settings.backgroundSync) ({ dialog = OpenDialog.FREQUENCY }) else ({ tileId = "frequency" })
-            )
+                summary = "Checks run " + intervalLabel(settings.syncIntervalMinutes).replaceFirstChar { it.lowercase() },
+                onClick = { dialog = OpenDialog.FREQUENCY }
+            ).takeIf { settings.backgroundSync }
         ),
         STORAGE to listOf(
             SettingsActionTile(
@@ -579,7 +574,7 @@ fun SettingsScreen(
     val page: @Composable ColumnScope.(SettingsSection) -> Unit = { which ->
         SettingsSectionTitle(which.title)
         val list: List<SettingsTile> = sectionTiles(which, tiles, actions)
-        if (list.isNotEmpty()) SettingsTileGrid(list) { tileId = it.id }
+        if (list.isNotEmpty()) SettingsTileGrid(list)
     }
 
     // The window decides: a list and a page side by side from Medium up, as a phone held upright
@@ -624,7 +619,7 @@ fun SettingsScreen(
                             Spacer(Modifier.height(16.dp))
                             SettingsFoldedSections(SECTIONS, open = openSection, onOpen = { openId = it?.id.orEmpty() }) { which ->
                                 val list: List<SettingsTile> = sectionTiles(which, tiles, actions)
-                                if (list.isNotEmpty()) SettingsTileGrid(list) { tileId = it.id }
+                                if (list.isNotEmpty()) SettingsTileGrid(list)
                             }
                             Spacer(Modifier.height(24.dp))
                             // The floating dock covers the bottom: the last section stays above it.
@@ -634,10 +629,6 @@ fun SettingsScreen(
                 }
             }
         }
-    }
-
-    (tiles.values.flatten() + actions.values.flatten()).firstOrNull { it.id == tileId }?.let { tile ->
-        SettingsTileDialogs(tile, onDismiss = { tileId = "" })
     }
 
     when (dialog) {

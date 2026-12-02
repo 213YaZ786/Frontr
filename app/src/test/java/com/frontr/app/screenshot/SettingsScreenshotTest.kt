@@ -1,10 +1,14 @@
 package com.frontr.app.screenshot
 
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.frontr.app.data.settings.SettingsStore
 import com.frontr.app.di.appModule
 import com.frontr.app.feature.settings.SettingsScreen
 import org.junit.After
@@ -12,6 +16,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.koin.android.ext.koin.androidContext
+import org.koin.core.context.GlobalContext
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.robolectric.annotation.Config
@@ -66,4 +71,50 @@ class SettingsScreenshotTest : ScreenshotBase() {
 
     @Test
     fun about() = screen("settings_about", open = "About")
+
+    // About at 200 % and on a 360 dp phone: its tiles, then the version and Thanks as the page's text, the page scrolled
+    // to Thanks through its scroll action as Compose's testing guide scrolls to a node. ScreenshotBase's captureEdge with
+    // this file's tap, as the drafts take their edge pictures
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/ScreenshotBase.kt#captureEdge
+    // https://developer.android.com/develop/ui/compose/testing/interactions
+    @Test
+    fun aboutEdge() = captureEdge("settings_about", interact = {
+        compose.tap("About")
+        compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Thanks"))
+        compose.waitForIdle()
+    }) {
+        SettingsScreen(onOpenDebugLog = {}, onOpenWelcome = {}, onOpenSavedMedia = {})
+    }
+
+    // Background updates with Check for new posts off, a first run's: Wi-Fi only, Notify and Frequency are not there.
+    // This file's screen, as about() takes it
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/SettingsScreenshotTest.kt#SettingsScreenshotTest
+    @Test
+    fun background() = screen("settings_background", open = "Background updates")
+
+    // The same with Check for new posts on: its four tiles. Written to the app's own SettingsStore (from Koin, as the
+    // screen's view model gets it) as the switch writes it, without the tap, so no worker is scheduled and no battery
+    // page asked for; put back after.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/data/settings/SettingsStore.kt#update
+    @Test
+    fun backgroundOn() = withBackgroundSync {
+        screen("settings_background_on", open = "Background updates")
+    }
+
+    @Test
+    fun backgroundOnEdge() = withBackgroundSync {
+        captureEdge("settings_background_on", interact = { compose.tap("Background updates") }) {
+            SettingsScreen(onOpenDebugLog = {}, onOpenWelcome = {}, onOpenSavedMedia = {})
+        }
+    }
+
+    private fun withBackgroundSync(block: () -> Unit) {
+        val store = GlobalContext.get().get<SettingsStore>()
+        store.update { it.copy(backgroundSync = true) }
+        try {
+            block()
+        } finally {
+            store.update { it.copy(backgroundSync = false) }
+        }
+    }
 }

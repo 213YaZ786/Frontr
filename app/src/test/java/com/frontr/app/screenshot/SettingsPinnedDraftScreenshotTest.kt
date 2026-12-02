@@ -150,7 +150,7 @@ class SettingsPinnedDraftScreenshotTest : ScreenshotBase() {
                                 detailScroll = detailScroll,
                                 detail = {
                                     SettingsSectionTitle(about.title)
-                                    SettingsTileGrid(aboutTiles) {}
+                                    SettingsTileGrid(aboutTiles)
                                 }
                             )
                         } else {
@@ -163,7 +163,7 @@ class SettingsPinnedDraftScreenshotTest : ScreenshotBase() {
                                 SettingsHeaderSpacer(padding)
                                 Spacer(Modifier.height(16.dp))
                                 SettingsFoldedSections(sections, open = about, onOpen = {}) {
-                                    SettingsTileGrid(aboutTiles) {}
+                                    SettingsTileGrid(aboutTiles)
                                 }
                                 Spacer(Modifier.height(24.dp))
                                 // The floating dock covers the bottom: the last section stays above it.
