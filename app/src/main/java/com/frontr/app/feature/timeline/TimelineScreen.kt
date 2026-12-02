@@ -223,7 +223,9 @@ fun TimelineScreen(
                 showFailures = false
                 viewModel.refresh()
             },
-            onDismiss = { showFailures = false }
+            onDismiss = { showFailures = false },
+            item = "subreddit",
+            items = "subreddits"
         )
     }
 

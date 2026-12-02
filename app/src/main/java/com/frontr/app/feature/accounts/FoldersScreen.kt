@@ -36,35 +36,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.offset
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.draw.BlurredEdgeTreatment
-import androidx.compose.ui.draw.blur
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
-import com.frontr.app.ui.component.DropdownMenuGroup
-import com.frontr.app.ui.component.DropdownMenuItem
-import com.frontr.app.ui.component.GroupSpacing
-import com.frontr.app.ui.glass.LocalGlass
-import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
+import com.frontr.app.ui.component.HoldAction
+import com.frontr.app.ui.component.HoldMenu
 import com.frontr.app.ui.component.QuietButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -230,68 +203,9 @@ internal fun FoldersContent(
     val density = LocalDensity.current
     val statusTop = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
     val navigationBottom = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
-    val haptics = rememberHaptics()
-    val scope = rememberCoroutineScope()
-    // The folder held and its row's bounds (the window's): null when none. The lift (0 at rest, 1 lifted) and the
-    // fade of the veil, the blur and the actions, as HoldMenu keeps them.
-    var held by remember { mutableStateOf<String?>(null) }
-    var heldBounds by remember { mutableStateOf(Rect.Zero) }
-    var closing by remember { mutableStateOf(false) }
+    // The extended button's measured height (200 % text makes it taller): the room left under the last folder follows it.
     var buttonHeight by remember { mutableStateOf(with(density) { TopActionSize.roundToPx() }) }
-    val rise = remember { Animatable(0f) }
-    val fade = remember { Animatable(1f) }
-    // [after] runs once the menu is gone: the action starts on a row that is back in place.
-    // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/component/HoldMenu.kt#HoldMenu
-    // not ported: HoldMenu (the composable itself: its Dialog window and reactions bar, the menu is drawn in the page)
-    // not ported: xFor (HoldPlacement's x below does it)
-    // not ported: BlurBehind (the page's own blur stands in)
-    fun close(after: () -> Unit = {}) {
-        if (closing || held == null) return
-        closing = true
-        scope.launch {
-            val fading = launch { fade.animateTo(0f, tween(250, easing = CubicBezierEasing(0.3f, 0f, 1f, 1f))) }
-            rise.animateTo(0f, spring(dampingRatio = 1f, stiffness = 500f))
-            fading.join()
-            held = null
-            closing = false
-            after()
-        }
-    }
-    LaunchedEffect(held) {
-        if (held != null) {
-            haptics.firm()
-            fade.snapTo(1f)
-            rise.snapTo(0f)
-            rise.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 500f))
-        }
-    }
-    BackHandler(enabled = held != null) { close() }
-    // Where this page starts in the window: the row bounds are the window's, so the overlay is drawn in the page's own.
-    var origin by remember { mutableStateOf(Offset.Zero) }
-    var page by remember { mutableStateOf(IntSize.Zero) }
-    // Kyant0's DialogContent: day or night from the app's own glass, not isSystemInDarkTheme.
-    // https://raw.githubusercontent.com/Kyant0/AndroidLiquidGlass/kmp/app/src/commonMain/kotlin/com/kyant/backdrop/catalog/destinations/DialogContent.kt#DialogContent
-    // not ported: DialogContent (its glass panel and slider, only its dim)
-    val isLightTheme = LocalGlass.current?.dark != true
-    val dim = if (isLightTheme) Color(0xFF29293A).copy(0.23f) else Color(0xFF121212).copy(0.56f)
-    Box(
-        Modifier
-            .fillMaxSize()
-            .onGloballyPositioned { origin = it.positionInWindow() }
-            .onSizeChanged { page = it }
-    ) {
-    // The whole page, the held row's place included, blurred 24 dp while a row is held (HoldMenu's BlurBehind radius).
-    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/draw/Blur.kt#blur
-    // not ported: blur (the library's own Modifier.blur is called, its Blur.kt internals stay in androidx)
-    Box(
-        Modifier
-            .fillMaxSize()
-            .then(
-                if (held != null) {
-                    Modifier.blur(24.dp * minOf(rise.value.coerceIn(0f, 1f), fade.value), BlurredEdgeTreatment.Unbounded)
-                } else Modifier
-            )
-    ) {
+    Box(Modifier.fillMaxSize()) {
         val listState = rememberLazyListState()
         LazyColumn(
             state = listState,
@@ -320,12 +234,10 @@ internal fun FoldersContent(
                     name = name,
                     rows = rows,
                     open = open == name,
-                    hidden = held == name,
                     onToggle = { onToggle(name) },
                     onRename = { onRename(name) },
                     onDelete = { onDelete(name) },
-                    onFile = { row -> onFile(row, name) },
-                    onHold = { at -> if (held == null) { heldBounds = at; held = name } }
+                    onFile = { row -> onFile(row, name) }
                 )
             }
         }
@@ -342,127 +254,6 @@ internal fun FoldersContent(
             startFraction = 2.5f
         )
     }
-    val name = held
-    if (name != null) {
-        // The dim over the blur; a tap on it closes.
-        Box(
-            Modifier
-                .fillMaxSize()
-                .graphicsLayer { alpha = minOf(rise.value.coerceIn(0f, 1f), fade.value) }
-                .background(dim)
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { close() }
-        )
-        HoldActions(
-            name = name,
-            rows = rows,
-            open = open == name,
-            bounds = heldBounds.translate(-origin),
-            window = page,
-            rise = rise,
-            fade = fade,
-            onRename = { close { onRename(name) } },
-            onDelete = { close { onDelete(name) } }
-        )
-    }
-    }
-}
-
-// HoldMenu's item above the veil (scale 1.05 around the centre, 4 dp up, with the rise) and its pane under it, 10 dp past
-// the lift's bottom, above it when the room under it (window less safeDrawing's bottom less 12 dp) is shorter. The actions
-// are GlassMenu's groups, Rename then Delete in the error colour. The close is FoldersContent's close(after), above.
-// https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/component/HoldMenu.kt#HoldMenu
-// https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/component/GlassMenu.kt#GlassMenu
-// not ported: HoldMenu (the composable: its Dialog window, reactions bar and stacked layout, the menu is drawn in the page)
-// not ported: xFor (holdX below does it)
-// not ported: close (FoldersContent's close(after) runs it, it needs the page's state)
-// not ported: GlassMenu (its Popup, position provider and other items: the groups are drawn in the page)
-@Composable
-private fun HoldActions(
-    name: String,
-    rows: List<AccountRow>,
-    open: Boolean,
-    bounds: Rect,
-    window: IntSize,
-    rise: Animatable<Float, AnimationVector1D>,
-    fade: Animatable<Float, AnimationVector1D>,
-    onRename: () -> Unit,
-    onDelete: () -> Unit
-) {
-    val density = LocalDensity.current
-    val gap = with(density) { 10.dp.roundToPx() }
-    val edge = with(density) { 12.dp.roundToPx() }
-    val bars = WindowInsets.safeDrawing
-    val top = bars.getTop(density) + edge
-    val bottomLimit = window.height - bars.getBottom(density) - edge
-    val msgH = bounds.height.roundToInt()
-    val rise4 = with(density) { 4.dp.roundToPx() }
-    val liftTop = (msgH * 0.025f).roundToInt() + rise4
-    val liftBottom = ((msgH * 0.025f).roundToInt() - rise4).coerceAtLeast(0)
-    // The held row, drawn again crisp at its own bounds.
-    Box(
-        Modifier
-            .offset { IntOffset(bounds.left.roundToInt(), bounds.top.roundToInt()) }
-            .size(with(density) { bounds.width.toDp() }, with(density) { bounds.height.toDp() })
-            .clearAndSetSemantics { }
-            .graphicsLayer {
-                val lift = rise.value
-                scaleX = 1f + 0.05f * lift
-                scaleY = 1f + 0.05f * lift
-                translationY = -4.dp.toPx() * lift
-            }
-    ) {
-        FolderBody(name, rows, open, true, {}, {}, {}, {}, {})
-    }
-    Layout(
-        content = {
-            Column(verticalArrangement = Arrangement.spacedBy(GroupSpacing)) {
-                DropdownMenuGroup(index = 0, count = 2) {
-                    DropdownMenuItem(
-                        text = "Rename",
-                        onClick = onRename,
-                        leadingIcon = { Icon(FrontrIcons.Edit, contentDescription = null, modifier = Modifier.size(24.dp)) }
-                    )
-                }
-                DropdownMenuGroup(index = 1, count = 2) {
-                    DropdownMenuItem(
-                        text = "Delete",
-                        onClick = onDelete,
-                        color = MaterialTheme.colorScheme.error,
-                        leadingIcon = {
-                            Icon(
-                                FrontrIcons.Delete,
-                                contentDescription = null,
-                                modifier = Modifier.size(24.dp),
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                        }
-                    )
-                }
-            }
-        },
-        modifier = Modifier
-            .fillMaxSize()
-            .graphicsLayer { alpha = minOf(rise.value.coerceIn(0f, 1f), fade.value) }
-    ) { measurables, constraints ->
-        // GlassMenu's MenuWidth (280 dp), never wider than the window less 2 x 16 dp.
-        val width = minOf(280.dp.roundToPx(), (constraints.maxWidth - 2 * 16.dp.roundToPx()).coerceAtLeast(0))
-        val pane = measurables.first().measure(Constraints(minWidth = width, maxWidth = width, maxHeight = constraints.maxHeight))
-        val msgTop = bounds.top.roundToInt()
-        val below = bounds.bottom.roundToInt() + liftBottom + gap
-        val fitsBelow = pane.height <= bottomLimit - below
-        val y = if (fitsBelow) below else (msgTop - liftTop - gap - pane.height).coerceAtLeast(top)
-        val x = holdX(bounds.left.roundToInt(), bounds.right.roundToInt(), pane.width, window.width, 0, edge)
-        layout(constraints.maxWidth, constraints.maxHeight) { pane.place(IntOffset(x, y)) }
-    }
-}
-
-// HoldPlacement.x, private in HoldMenu.kt: the pane centred on the item, kept in the column.
-// https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/component/HoldMenu.kt#HoldPlacement
-private fun holdX(bubbleLeft: Int, bubbleRight: Int, width: Int, windowWidth: Int, columnInset: Int, edge: Int): Int {
-    val centred = bubbleLeft + ((bubbleRight - bubbleLeft - width).toFloat() / 2f).roundToInt()
-    val low = columnInset + edge
-    val high = windowWidth - columnInset - edge - width
-    return if (high < low) low else centred.coerceIn(low, high)
 }
 
 // The folder as one row, Infinity's item_multi_reddit idea (AGPL, idea only), as the draft FoldersRowDraftScreenshotTest
@@ -474,21 +265,33 @@ private fun FolderZone(
     name: String,
     rows: List<AccountRow>,
     open: Boolean,
-    hidden: Boolean,
     onToggle: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
-    onFile: (AccountRow) -> Unit,
-    onHold: (Rect) -> Unit
+    onFile: (AccountRow) -> Unit
 ) {
     val editable = name != FollowedAccount.MAIN
     var bounds by remember { mutableStateOf(Rect.Zero) }
+    var menuOpen by remember { mutableStateOf(false) }
+    if (menuOpen && editable) {
+        val widthDp = with(LocalDensity.current) { bounds.width.toDp() }
+        HoldMenu(
+            bounds = bounds,
+            actions = listOf(
+                HoldAction(FrontrIcons.Edit, "Rename", run = onRename),
+                HoldAction(FrontrIcons.Delete, "Delete", danger = true, run = onDelete)
+            ),
+            onDismiss = { menuOpen = false }
+        ) {
+            Box(Modifier.width(widthDp)) { FolderBody(name, rows, open, editable, {}, {}, {}, {}, {}) }
+        }
+    }
     Box(
         Modifier
             .onGloballyPositioned { bounds = it.boundsInWindow() }
-            .graphicsLayer { alpha = if (hidden) 0f else 1f }
+            .graphicsLayer { alpha = if (menuOpen) 0f else 1f }
     ) {
-        FolderBody(name, rows, open, editable, onToggle, { if (editable) onHold(bounds) }, onRename, onDelete, onFile)
+        FolderBody(name, rows, open, editable, onToggle, { menuOpen = editable }, onRename, onDelete, onFile)
     }
 }
 
