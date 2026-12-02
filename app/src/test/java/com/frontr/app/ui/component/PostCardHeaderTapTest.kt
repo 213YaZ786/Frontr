@@ -114,7 +114,7 @@ class PostCardHeaderTapTest {
     @Test
     fun theUsersNameOpensTheUserAndNotTheSub() {
         show(post.copy(relatedHandle = "pixelfan"), withProfile = true)
-        tap("u/pixelfan,")
+        tap("u/pixelfan")
         assertEquals(listOf("pixelfan"), users)
         assertEquals(emptyList<String>(), opened)
         assertEquals(0, clicks)
@@ -124,7 +124,7 @@ class PostCardHeaderTapTest {
     @Test
     fun theUsersNameOpensTheUserInASubsOwnFeed() {
         show(post.copy(relatedHandle = "pixelfan"), withProfile = false)
-        tap("u/pixelfan,")
+        tap("u/pixelfan")
         assertEquals(listOf("pixelfan"), users)
         assertEquals(0, clicks)
     }

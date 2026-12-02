@@ -45,6 +45,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.frontr.app.core.media.MediaDownloader
+import com.frontr.app.core.model.MediaItem
 import com.frontr.app.core.model.Post
 import com.frontr.app.data.settings.SettingsStore
 import com.frontr.app.feature.media.MediaViewer
@@ -71,22 +72,50 @@ fun SearchScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val typed by viewModel.typed.collectAsState()
-    val uriHandler = LocalUriHandler.current
-    val focus = LocalFocusManager.current
     val downloader: MediaDownloader = koinInject()
     val settingsStore: SettingsStore = koinInject()
     val settings by settingsStore.settings.collectAsState()
+    SearchContent(
+        state = state,
+        typed = typed,
+        showCounts = settings.showCounts,
+        onQueryChange = viewModel::setQuery,
+        onOpenPost = onOpenPost,
+        onOpenFeed = onOpenFeed,
+        onDownload = { item, post -> downloader.download(item, post.authorHandle, post.permalink) }
+    )
+}
+
+/**
+ * [SearchScreen] without its view model, downloader and settings: the same field, hint and results, drawn from what it
+ * is given, so the screenshot test draws the real screen; [focusRequest] is off on the JVM (no keyboard there). State
+ * hoisting of https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SearchContent(
+    state: SearchUiState,
+    typed: String,
+    showCounts: Boolean,
+    onQueryChange: (String) -> Unit,
+    onOpenPost: (Post) -> Unit,
+    onOpenFeed: (String) -> Unit,
+    onDownload: (MediaItem, Post) -> Unit,
+    focusRequest: Boolean = true
+) {
+    val uriHandler = LocalUriHandler.current
+    val focus = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
     var viewing by remember { mutableStateOf<Pair<Post, Int>?>(null) }
 
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    if (focusRequest) LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
     viewing?.let { (post, index) ->
         MediaViewer(
             postId = post.id,
             media = post.media,
             startIndex = index,
-            onDownload = { downloader.download(it, post.authorHandle, post.permalink) },
+            onDownload = { onDownload(it, post) },
             onDismiss = { viewing = null }
         )
     }
@@ -121,7 +150,7 @@ fun SearchScreen(
             FloatingTop("Search")
             GlassSearchField(
                 value = typed,
-                onValueChange = viewModel::setQuery,
+                onValueChange = onQueryChange,
                 placeholder = placeholder,
                 trailingIcon = {
                     // Clear fades and widens in once something is typed.
@@ -130,7 +159,7 @@ fun SearchScreen(
                         enter = fadeIn() + expandHorizontally(),
                         exit = fadeOut() + shrinkHorizontally()
                     ) {
-                        IconButton(onClick = { viewModel.setQuery("") }) {
+                        IconButton(onClick = { onQueryChange("") }) {
                             Icon(FrontrIcons.Close, contentDescription = "Clear")
                         }
                     }
@@ -179,8 +208,8 @@ fun SearchScreen(
                     onOpenProfile = onOpenFeed,
                     onOpenUser = { name -> RedditLink.userUrl(name)?.let(uriHandler::openUri) },
                     onOpenLink = { uriHandler.openUri(it) },
-                    onDownload = { downloader.download(it, post.authorHandle, post.permalink) },
-                    showStats = settings.showCounts,
+                    onDownload = { onDownload(it, post) },
+                    showStats = showCounts,
                     onOpenMedia = { index -> viewing = post to index },
                     marks = typed,
                     modifier = Modifier.animateItem()

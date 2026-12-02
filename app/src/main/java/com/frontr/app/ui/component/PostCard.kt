@@ -41,6 +41,8 @@ import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalDensity
 import coil3.compose.AsyncImage
 import com.frontr.app.core.media.rememberMediaSource
 import com.frontr.app.core.model.LinkCard
@@ -213,9 +215,16 @@ internal fun Avatar(
                 modifier = Modifier.size(size)
             )
         } else {
+            // The letter's size comes from the tile, never from the font scale: LetterTileDrawable's
+            // textSize = letter_to_tile_ratio (67 %, Contacts' res/values/dimens.xml) * the tile's smaller side,
+            // https://android.googlesource.com/platform/packages/apps/Contacts/+/refs/heads/main/src/com/android/contacts/lettertiles/LetterTileDrawable.java#draw
+            // so at 200 % text the letter stays inside its circle. Here the dp are given back as sp by dividing by the
+            // font scale. not ported: drawLetterTile's centring on the glyph's exact bounds (sRect.exactCenterY), the
+            // line box centres the letter; its colour by name (Frontr keeps the theme's).
+            val letter = (size.value * 0.67f / LocalDensity.current.fontScale).sp
             Text(
                 name.take(1).uppercase(),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = letter, lineHeight = letter),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -288,14 +297,16 @@ private fun NameRow(
                         )
                 } else Modifier
                 Text(
-                    "u/$author,",
+                    "u/$author",
                     style = style,
                     color = color,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false).then(open)
                 )
-                Text(" $time", style = style, color = color, maxLines = 1, softWrap = false)
+                // The comma starts the time, outside the clipped tap target, which cut its tail
+                // (as PostDetailScreen's header, https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt).
+                Text(", $time", style = style, color = color, maxLines = 1, softWrap = false)
             }
         } else {
             Text(time, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)

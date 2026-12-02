@@ -305,6 +305,16 @@ object FrontrIcons {
             .build()
     }
 
+    // https://raw.githubusercontent.com/google/material-design-icons/master/symbols/android/edit/materialsymbolsrounded/edit_24px.xml#edit
+    // (Rename in the folder's long press menu; same file layout as FrontrIcons above,
+    // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/icon/FrontrIcons.kt#FrontrIcons)
+    val Edit: ImageVector by lazy {
+        val pathData = "M200,760L257,760L648,369L591,312L200,703L200,760ZM160,840Q143,840 131.5,828.5Q120,817 120,800L120,703Q120,687 126,672.5Q132,658 143,647L648,143Q660,132 674.5,126Q689,120 705,120Q721,120 736,126Q751,132 762,144L817,200Q829,211 834.5,226Q840,241 840,256Q840,272 834.5,286.5Q829,301 817,313L313,817Q302,828 287.5,834Q273,840 257,840L160,840ZM760,256L760,256L704,200L704,200L760,256ZM619,341L591,312L591,312L648,369L648,369L619,341Z"
+        ImageVector.Builder("Edit", 24.dp, 24.dp, viewportWidth = 960f, viewportHeight = 960f)
+            .addPath(pathData = PathParser().parsePathString(pathData).toNodes(), fill = SolidColor(Color.White))
+            .build()
+    }
+
     // https://raw.githubusercontent.com/google/material-design-icons/master/symbols/android/visibility_off/materialsymbolsrounded/visibility_off_24px.xml#visibility_off
     val VisibilityOff: ImageVector by lazy {
         val pathData = "M607,333Q636,362 649.5,399Q663,436 659,475Q659,490 648,500.5Q637,511 622,511Q607,511 596.5,500.5Q586,490 586,475Q591,449 583,425Q575,401 558,384Q541,367 517,358Q493,349 466,354Q451,354 440.5,343Q430,332 430,317Q430,302 440.5,291.5Q451,281 466,281Q504,277 541,290.5Q578,304 607,333Z" +

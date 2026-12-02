@@ -24,7 +24,20 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.layout.heightIn
-import com.frontr.app.ui.component.BoldIconButton
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.frontr.app.ui.component.HoldAction
+import com.frontr.app.ui.component.HoldMenu
 import com.frontr.app.ui.component.QuietButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -151,6 +164,42 @@ fun FoldersScreen(
     // The page without bar: https://github.com/213YaZ786/MTGA/blob/main/app/src/main/java/com/mtga/app/feature/accounts/FoldersScreen.kt#FoldersScreen
     // The system gesture goes back, no bar and no arrow. The page's ground is painted under the whole app, see MainActivity.
     val settings by store.settings.collectAsState()
+    FoldersContent(
+        rows = rows,
+        folders = folders,
+        open = open,
+        snapFraction = settings.foldersButtonSnap,
+        onSnapFraction = { fraction -> store.update { it.copy(foldersButtonSnap = fraction) } },
+        onToggle = { name -> open = if (open == name) null else name },
+        onRename = { renaming = it },
+        onDelete = { deleting = it },
+        onFile = { row, name ->
+            // Filing is moving, so it answers like something taken.
+            haptics.firm()
+            viewModel.setFolder(row.handle, if (row.folder == name) FollowedAccount.MAIN else name)
+        },
+        onCreate = { creating = true }
+    )
+}
+
+/**
+ * The page of [FoldersScreen] without its view model, dialogs or store: the same list and the same button, drawn from
+ * what it is given, so the screenshot test draws the real page. State hoisting, as FoldersScreen's own code above, moved
+ * unchanged from https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/accounts/FoldersScreen.kt#FoldersScreen
+ */
+@Composable
+internal fun FoldersContent(
+    rows: List<AccountRow>,
+    folders: List<String>,
+    open: String?,
+    snapFraction: Float?,
+    onSnapFraction: (Float) -> Unit,
+    onToggle: (String) -> Unit,
+    onRename: (String) -> Unit,
+    onDelete: (String) -> Unit,
+    onFile: (AccountRow, String) -> Unit,
+    onCreate: () -> Unit
+) {
     val density = LocalDensity.current
     val statusTop = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
     val navigationBottom = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
@@ -182,23 +231,19 @@ fun FoldersScreen(
                     name = name,
                     rows = rows,
                     open = open == name,
-                    onToggle = { open = if (open == name) null else name },
-                    onRename = { renaming = name },
-                    onDelete = { deleting = name },
-                    onFile = { row ->
-                        // Filing is moving, so it answers like something taken.
-                        haptics.firm()
-                        viewModel.setFolder(row.handle, if (row.folder == name) FollowedAccount.MAIN else name)
-                    }
+                    onToggle = { onToggle(name) },
+                    onRename = { onRename(name) },
+                    onDelete = { onDelete(name) },
+                    onFile = { row -> onFile(row, name) }
                 )
             }
         }
         MovableAction(
             icon = FrontrIcons.Add,
             label = "New folder",
-            snapFraction = settings.foldersButtonSnap,
-            onSnapFraction = { fraction -> store.update { it.copy(foldersButtonSnap = fraction) } },
-            onClick = { creating = true },
+            snapFraction = snapFraction,
+            onSnapFraction = onSnapFraction,
+            onClick = onCreate,
             // Point 57: never moved, it starts at the bottom centre (the bottom edge's middle), within both thumbs' reach.
             // Ported from https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/accounts/FoldersScreen.kt#FoldersScreen
             startFraction = 2.5f
@@ -206,6 +251,10 @@ fun FoldersScreen(
     }
 }
 
+// The folder as one row, Infinity's item_multi_reddit idea (AGPL, idea only), as the draft FoldersRowDraftScreenshotTest
+// drew it: https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/accounts/FoldersScreen.kt#FoldersScreen
+// The long press menu is HoldMenu as PostActionsOverlay opens it: a flag, the row's bounds, the row drawn again as `held`.
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FolderZone(
     name: String,
@@ -216,18 +265,63 @@ private fun FolderZone(
     onDelete: () -> Unit,
     onFile: (AccountRow) -> Unit
 ) {
+    val editable = name != FollowedAccount.MAIN
+    var bounds by remember { mutableStateOf(Rect.Zero) }
+    var menuOpen by remember { mutableStateOf(false) }
+    if (menuOpen && editable) {
+        val widthDp = with(LocalDensity.current) { bounds.width.toDp() }
+        HoldMenu(
+            bounds = bounds,
+            actions = listOf(
+                HoldAction(FrontrIcons.Edit, "Rename", run = onRename),
+                HoldAction(FrontrIcons.Delete, "Delete", danger = true, run = onDelete)
+            ),
+            onDismiss = { menuOpen = false }
+        ) {
+            Box(Modifier.width(widthDp)) { FolderBody(name, rows, open, editable, {}, {}, {}, {}, {}) }
+        }
+    }
+    Box(
+        Modifier
+            .onGloballyPositioned { bounds = it.boundsInWindow() }
+            .graphicsLayer { alpha = if (menuOpen) 0f else 1f }
+    ) {
+        FolderBody(name, rows, open, editable, onToggle, { menuOpen = editable }, onRename, onDelete, onFile)
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FolderBody(
+    name: String,
+    rows: List<AccountRow>,
+    open: Boolean,
+    editable: Boolean,
+    onToggle: () -> Unit,
+    onHold: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+    onFile: (AccountRow) -> Unit
+) {
     val count = rows.count { it.folder == name }
+    val turn by animateFloatAsState(if (open) 180f else 0f, label = "chevron")
     ZoneSurface(
         shape = ShapeDefaults.ExtraLarge,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column {
+        Column(Modifier.fillMaxWidth()) {
+            // A transparent tap target inside the zone: a tap opens or closes it, a long press holds it.
             Row(
-                modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = "$name, ${if (open) "open" else "closed"}" }
+                    .combinedClickable(role = Role.Button, onClick = onToggle, onLongClick = onHold)
+                    .heightIn(min = 64.dp)
+                    .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(name, style = MaterialTheme.typography.titleMedium)
                     Text(
                         when (count) {
                             0 -> "Empty"
@@ -238,13 +332,11 @@ private fun FolderZone(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                if (name != FollowedAccount.MAIN) {
-                    BoldButton(onClick = onRename) { Text("Rename") }
-                    BoldIconButton(onClick = onDelete) {
-                        Icon(FrontrIcons.Delete, contentDescription = "Delete $name", modifier = Modifier.size(20.dp))
-                    }
-                }
-                BoldButton(onClick = onToggle) { Text(if (open) "Close" else "Open") }
+                Icon(
+                    FrontrIcons.ExpandMore,
+                    contentDescription = null,
+                    modifier = Modifier.padding(start = 12.dp).size(24.dp).graphicsLayer { rotationZ = turn }
+                )
             }
 
             AnimatedVisibility(visible = open) {
@@ -265,7 +357,9 @@ private fun FolderZone(
                         Surface(
                             onClick = { onFile(row) },
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                            shape = ButtonDefaults.textShape,
+                            // Large (16 dp), not TextButton's pill: a row of several lines is taller than wide at its
+                            // ends, and a pill's half height radius clipped the avatar at its top left corner.
+                            shape = ShapeDefaults.Large,
                             color = Color.Transparent,
                             contentColor = MaterialTheme.colorScheme.primary
                         ) {
@@ -275,27 +369,39 @@ private fun FolderZone(
                                     .heightIn(min = ButtonDefaults.MinHeight)
                                     .padding(ButtonDefaults.TextButtonContentPadding),
                                 horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
+                                // Top: the avatar stays at the first line when the text wraps; its box keeps 28 dp
+                                // whatever the text column asks (a Row shrinks an unweighted child it cannot fit).
+                                verticalAlignment = Alignment.Top
                             ) {
-                                Avatar(url = row.avatarUrl, name = row.name ?: row.handle, size = 28.dp)
-                                Text(
-                                    row.name ?: "r/${row.handle}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f).padding(start = 10.dp)
-                                )
+                                Box(Modifier.size(28.dp).align(Alignment.Top)) {
+                                    Avatar(url = row.avatarUrl, name = row.name ?: row.handle, size = 28.dp)
+                                }
+                                // The sub's name, and under it the folder it is filed in when that is another one.
+                                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                    Text(row.name ?: "r/${row.handle}", style = MaterialTheme.typography.bodyMedium)
+                                    if (!here) {
+                                        Text(
+                                            row.folder,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
                                 if (here) {
-                                    Icon(FrontrIcons.Check, contentDescription = "Filed here", modifier = Modifier.size(18.dp))
-                                } else {
-                                    Text(
-                                        row.folder,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1
-                                    )
+                                    Icon(FrontrIcons.Check, contentDescription = "Filed here", modifier = Modifier.padding(start = 8.dp).size(18.dp))
                                 }
                             }
+                        }
+                    }
+                    if (editable) {
+                        // Centred at the zone's bottom; the two buttons wrap under each other when they do not fit.
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            BoldButton(onClick = onRename) { Text("Rename") }
+                            BoldButton(onClick = onDelete) { Text("Delete", color = MaterialTheme.colorScheme.error) }
                         }
                     }
                 }
