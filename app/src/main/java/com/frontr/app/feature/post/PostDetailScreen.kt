@@ -16,6 +16,8 @@ import com.frontr.app.ui.component.RejectOnFailure
 import com.frontr.app.ui.component.LoadingMark
 import com.frontr.app.ui.component.plus
 import com.frontr.app.ui.component.BoldButton
+import com.frontr.app.ui.component.BoldIconButton
+import com.frontr.app.ui.component.StatsRow
 import com.frontr.app.ui.component.QuietButton
 import com.frontr.app.navigation.LocalReadableInset
 import com.frontr.app.ui.component.FloatingTopBar
@@ -302,31 +304,12 @@ private fun ConversationView(
             items(continuation, key = { "t" + it.id }) { ReplyCard(it) }
         }
 
-        // One heading for every state, centred (point 54): the count Reddit gave, or "No comments yet" alone. It replaces
-        // SectionLabel("Replies") and the "No replies yet." line of
-        // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt#PostDetailScreen
-        val lines = (thread as? ThreadState.Ready)?.conversation?.comments
-        val shown = lines?.count { it is CommentLine.Reply } ?: 0
-        item(key = "commentsheading") {
-            val count = post.stats?.replies ?: shown.takeIf { lines != null }
-            Text(
-                when {
-                    lines != null && lines.isEmpty() -> "No comments yet"
-                    count == null -> "Comments"
-                    count == 1 -> "1 comment"
-                    else -> "${java.text.NumberFormat.getIntegerInstance().format(count)} comments"
-                },
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                modifier = gutter.fillMaxWidth().padding(vertical = 20.dp)
-            )
-        }
-
+        // No heading (point 59): the count is in the post's row. What the comments area says, it says centred in the
+        // space left, as FeedScreen's empty item (fillParentMaxHeight).
         when (thread) {
             ThreadState.Loading -> item(key = "loading") {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(24.dp),
+                    modifier = Modifier.fillParentMaxHeight(0.5f).fillMaxWidth().padding(horizontal = 24.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -338,9 +321,9 @@ private fun ConversationView(
             is ThreadState.Failed -> item(key = "failed") {
                 val presentation = thread.error.present()
                 Column(
-                    modifier = gutter.fillMaxWidth().padding(24.dp),
+                    modifier = gutter.fillParentMaxHeight(0.5f).fillMaxWidth().padding(horizontal = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
                 ) {
                     // A saved post that is gone from Reddit: say so plainly.
                     // There are no replies to fetch and retrying changes nothing.
@@ -362,6 +345,16 @@ private fun ConversationView(
             }
 
             is ThreadState.Ready -> {
+                if (thread.conversation.comments.isEmpty()) item(key = "nocomments") {
+                    Box(Modifier.fillParentMaxHeight(0.5f).fillMaxWidth().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            "No comments yet",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
                 thread.conversation.comments.forEach { line ->
                     // Answers sit in under what they answer, a few levels deep
                     // at most, so a long exchange still has room to read.
@@ -687,47 +680,50 @@ private fun PostBody(
             )
         }
 
-        fullDate(post.publishedAtMillis)?.let {
-            Text(
-                it,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        post.stats?.takeIf { showCounts }?.let { stats ->
-            StatsLine(stats, showReplies = false)
-        }
-
+        // One row (point 59): the feed card's StatsRow, called as it is
+        // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/component/PostCard.kt#StatsRow
+        // not ported: PostBody (only its closing rows change, here in place)
+        // The counts on the start side, three round actions on the end side; when the line is full the actions drop under
+        // the counts, still at the end (the weighted item takes the rest of its line). The comments follow 16 dp under it.
         val url = post.permalink
         FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically
         ) {
-            // Straight to the Reddit app or a browser. Through the app's own link handler
-            // this would land back on this screen.
-            BoldButton(onClick = { LinkRouter.openOutside(context, url) }, filled = true) { Text("Open on Reddit") }
-            // Share and copy hand out the post's reddit.com address.
-            BoldButton(onClick = { share(context, shareLink) }) { Text("Share") }
-            BoldButton(onClick = { copy(context, shareLink) }) { Text("Copy link") }
+            post.stats?.takeIf { showCounts }?.let { StatsRow(it) }
+            Row(
+                Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Share and copy hand out the post's reddit.com address.
+                BoldIconButton(onClick = { share(context, shareLink) }) {
+                    Icon(FrontrIcons.Share, contentDescription = "Share")
+                }
+                // Straight to the Reddit app or a browser. Through the app's own link handler
+                // this would land back on this screen.
+                BoldIconButton(onClick = { LinkRouter.openOutside(context, url) }) {
+                    Icon(FrontrIcons.Globe, contentDescription = "Open on Reddit")
+                }
+                BoldIconButton(onClick = { copy(context, shareLink) }) {
+                    Icon(FrontrIcons.Link, contentDescription = "Copy link")
+                }
+            }
         }
     }
 }
 
 /**
- * Every count the source gave, spelled out; a count it did not give is not guessed. One item per count in a wrapping
- * row, each count kept with its word, the word in the singular when it is 1, as Bluesky's ThreadItemAnchor and
- * ProfileHeaderMetrics (Plural one/other); the row is AndroidX's FlowRow sample (spacedBy gaps, fillMaxWidth).
- * https://github.com/bluesky-social/social-app/blob/main/src/screens/PostThread/components/ThreadItemAnchor.tsx#ThreadItemAnchor
- * https://github.com/bluesky-social/social-app/blob/main/src/screens/Profile/Header/Metrics.tsx#ProfileHeaderMetrics
- * https://github.com/androidx/androidx/blob/androidx-main/compose/foundation/foundation-layout/samples/src/main/java/androidx/compose/foundation/layout/samples/FlowRowSample.kt#SimpleFlowRow
+ * Every count the source gave, spelled out, in a wrapping row. Kept as it was, restored whole from
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt#StatsLine
+ * The page no longer calls it (point 59); CountsDraftScreenshotTest still draws it.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun StatsLine(stats: PostStats, showReplies: Boolean = true) {
     val formatPostStatCount = ::compactCount
-    // showReplies off: the page's "N comments" heading carries the count (point 54).
     val pluralizedReplies = stats.replies?.takeIf { showReplies }?.let { pluralStringResource(R.plurals.post_replies, it, formatPostStatCount(it)) }
     val pluralizedReposts = stats.reposts?.let { pluralStringResource(R.plurals.post_reposts, it, formatPostStatCount(it)) }
     val pluralizedQuotes = stats.quotes?.let { pluralStringResource(R.plurals.post_quotes, it, formatPostStatCount(it)) }
@@ -741,13 +737,6 @@ internal fun StatsLine(stats: PostStats, showReplies: Boolean = true) {
     ) {
         parts.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, softWrap = false, maxLines = 1) }
     }
-}
-
-private fun fullDate(millis: Long): String? {
-    if (millis <= 0L) return null
-    return DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-        .withZone(ZoneId.systemDefault())
-        .format(Instant.ofEpochMilli(millis))
 }
 
 private fun share(context: Context, url: String) {

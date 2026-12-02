@@ -1,7 +1,24 @@
 package com.frontr.app.screenshot
 
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.test.onRoot
+import com.frontr.app.navigation.ReadableScroll
+import com.frontr.app.ui.glass.LocalGlass
+import com.frontr.app.ui.glass.glassGround
+import com.frontr.app.ui.glass.rememberGlassLook
+import com.frontr.app.ui.theme.FrontrTheme
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.robolectric.RuntimeEnvironment
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.frontr.app.core.model.CommentLine
 import com.frontr.app.core.model.Conversation
@@ -66,15 +83,18 @@ class PostPageScreenshotTest : ScreenshotBase() {
         CommentLine.Reply(comment("t1_c3", "maintainer", "Release notes are linked in the sticky post.", 2, 31), 0)
     )
 
+    // The "none" page's post carries 0 comments, so its counts agree with the line where the comments would be.
+    private val postWithoutComments = post.copy(stats = PostStats(replies = 0, likes = 9_300))
+
     private fun ready(comments: List<CommentLine>) = ThreadState.Ready(
         Conversation(ancestors = emptyList(), main = post, continuation = emptyList(), comments = comments, host = "www.reddit.com")
     )
 
     @Composable
-    private fun Page(thread: ThreadState) {
+    private fun Page(thread: ThreadState, shown: Post = post) {
         PostPage(
             listState = rememberLazyListState(),
-            post = post,
+            post = shown,
             thread = thread,
             loadingMore = emptySet(),
             failedMore = emptySet(),
@@ -90,7 +110,7 @@ class PostPageScreenshotTest : ScreenshotBase() {
     fun withComments() = capture("post_page_comments") { Page(ready(lines)) }
 
     @Test
-    fun none() = capture("post_page_none") { Page(ready(emptyList())) }
+    fun none() = capture("post_page_none") { Page(ready(emptyList()), postWithoutComments) }
 
     @Test
     fun loading() = capture("post_page_loading") { Page(ThreadState.Loading) }
@@ -99,8 +119,44 @@ class PostPageScreenshotTest : ScreenshotBase() {
     fun withCommentsEdge() = captureEdge("post_page_comments") { Page(ready(lines)) }
 
     @Test
-    fun noneEdge() = captureEdge("post_page_none") { Page(ready(emptyList())) }
+    fun noneEdge() = captureEdge("post_page_none") { Page(ready(emptyList()), postWithoutComments) }
 
     @Test
     fun loadingEdge() = captureEdge("post_page_loading") { Page(ThreadState.Loading) }
+
+    // 300 dp wide at 200 % text: the three actions no longer fit beside the counts and wrap under them, at the end.
+    // Ported from ScreenshotBase.captureEdge, one more size
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/ScreenshotBase.kt#captureEdge
+    @Test
+    fun wrapEdge() {
+        val savedQualifiers = RuntimeEnvironment.getQualifiers()
+        val savedFontScale = RuntimeEnvironment.getFontScale()
+        try {
+            RuntimeEnvironment.setQualifiers("w300dp-h760dp-xhdpi")
+            RuntimeEnvironment.setFontScale(2f)
+            compose.activity.setContent {
+                CompositionLocalProvider(LocalInspectionMode provides true) {
+                    FrontrTheme(darkTheme = false, dynamicColor = false) {
+                        val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
+                        CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+                            Box(Modifier.fillMaxSize().glassGround(look, MaterialTheme.colorScheme.background)) {
+                                ReadableScroll { Page(ready(lines)) }
+                            }
+                        }
+                    }
+                }
+            }
+            compose.waitForIdle()
+            compose.onRoot().captureRoboImage(
+                "src/test/screenshots/post_page_comments_edge_wrap.png",
+                roborazziOptions = RoborazziOptions(
+                    compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0f),
+                    recordOptions = RoborazziOptions.RecordOptions(resizeScale = 0.5)
+                )
+            )
+        } finally {
+            RuntimeEnvironment.setQualifiers(savedQualifiers)
+            if (RuntimeEnvironment.getFontScale() != savedFontScale) RuntimeEnvironment.setFontScale(savedFontScale)
+        }
+    }
 }
