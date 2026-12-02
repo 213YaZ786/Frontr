@@ -1,6 +1,8 @@
 package com.frontr.app.core.network
 
 import com.frontr.app.core.common.AppError
+import com.frontr.app.core.common.PageNotFound
+import com.frontr.app.core.common.PageUnavailable
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
@@ -31,6 +33,7 @@ object ErrorMapper {
      *
      * The public API answers a missing or hidden account with a 400 and a
      * JSON error naming it, not with a 404, so [body] is read for that.
+     * With no [handle] (a post page, more comments) the error names the page, never the host.
      */
     fun fromStatus(
         host: String,
@@ -43,18 +46,18 @@ object ErrorMapper {
         if (code == 429) return AppError.RateLimited(host, retryAfterSeconds)
         val lower = body.orEmpty().lowercase()
         if (code == 400 && ("not found" in lower || "could not find" in lower)) {
-            return AppError.AccountNotFound(handle ?: host)
+            return handle?.let { AppError.AccountNotFound(it) } ?: PageNotFound(host)
         }
         if (code == 400 && ("takedown" in lower || "deactivated" in lower || "suspended" in lower)) {
-            return AppError.AccountUnavailable(handle ?: host, "This subreddit is banned or closed")
+            return handle?.let { AppError.AccountUnavailable(it, "This subreddit is banned or closed") } ?: PageUnavailable(host)
         }
         if (code == 403 && "private" in lower) {
-            return AppError.AccountUnavailable(handle ?: host, "This community is private")
+            return handle?.let { AppError.AccountUnavailable(it, "This community is private") } ?: PageUnavailable(host)
         }
         if (code == 403 && "banned" in lower) {
-            return AppError.AccountUnavailable(handle ?: host, "This community is banned")
+            return handle?.let { AppError.AccountUnavailable(it, "This community is banned") } ?: PageUnavailable(host)
         }
-        if (code == 404 || code == 410) return AppError.AccountNotFound(handle ?: host)
+        if (code == 404 || code == 410) return handle?.let { AppError.AccountNotFound(it) } ?: PageNotFound(host)
         if (code >= 500) return AppError.ServerError(host, code)
         return AppError.ClientRefused(host, code)
     }

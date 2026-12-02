@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -86,8 +85,9 @@ sealed interface SettingsTile {
 
 /**
  * A setting that is only a switch, shown as a tile. [name] is the short name on the tile, [title] the full
- * one (TalkBack, the dialog), [summary] the explanation the long press shows. A tile that [enabled] is false
- * depends on another setting: it shows, dimmed, and does not toggle.
+ * one (TalkBack, the dialog), [summary] its one line. A tap or a long press toggles it. A tile that [enabled] is
+ * false depends on another setting: it shows, dimmed, does not toggle, and its tap or long press shows [title] and
+ * [summary].
  */
 class SettingsSwitchTile(
     override val id: String,
@@ -327,10 +327,17 @@ fun SettingsTileGrid(tiles: List<SettingsTile>, onExplain: (SettingsTile) -> Uni
 }
 
 /**
- * One switch as a tile of glass, as a Quick Settings tile: the icon over the name, the state under it,
- * a tap toggles, a long press opens the explanation. Android's QSTileViewImpl (icon, label, secondary
- * label; the long press for details; TalkBack reads a Switch, checked or not, with its state description),
+ * One switch as a tile of glass, as a Quick Settings tile: the icon over the name, the state under it.
+ * Android's QSTileViewImpl (icon, label, secondary label; TalkBack reads a Switch, checked or not, with its
+ * state description),
  * https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/packages/SystemUI/src/com/android/systemui/qs/tileimpl/QSTileViewImpl.kt
+ * A tap toggles and a long press toggles the same way (the user, 2026-12-02: a plain switch, no dialog), as
+ * QSTileImpl.click hands a tap to the tile's handleClick and handleSecondaryClick defaults to that same click;
+ * a dimmed tile (it needs another setting) toggles on neither and shows its explanation ([onExplain]: its name,
+ * its line, Done) instead.
+ * https://github.com/LineageOS/android_frameworks_base/blob/lineage-23.0/packages/SystemUI/src/com/android/systemui/qs/tileimpl/QSTileImpl.java#click
+ * not ported: click's metrics, UI event and QS logs and its falsing check (a tap in an app's own page), its message
+ * to the tile's handler (the toggle runs at once)
  * Active tiles are washed with the accent (ZoneSurface accent). The tap target is the transparent
  * inner area, as Modules' glass note asks; TalkBack gets a switch with its full name and its state.
  */
@@ -339,6 +346,15 @@ private fun SwitchTileView(tile: SettingsSwitchTile, nameSize: TextUnit, modifie
     val haptics = rememberHaptics()
     val on = tile.checked
     val state = tile.stateText ?: if (on) "On" else "Off"
+    val click = {
+        if (tile.enabled) {
+            haptics.toggle(!on)
+            tile.onChange(!on)
+        } else {
+            haptics.firm()
+            onExplain()
+        }
+    }
     TileFace(
         nameSize = nameSize,
         icon = tile.icon,
@@ -347,16 +363,10 @@ private fun SwitchTileView(tile: SettingsSwitchTile, nameSize: TextUnit, modifie
         on = on,
         modifier = modifier,
         dimmed = !tile.enabled,
-        onClick = {
-            if (tile.enabled) {
-                haptics.toggle(!on)
-                tile.onChange(!on)
-            }
-        },
-        onLongClick = {
-            haptics.firm()
-            onExplain()
-        },
+        onClick = click,
+        onLongClick = click,
+        // The long press of a tile that toggles does what its tap does: TalkBack's own words for it, no "Explain".
+        longClickLabel = if (tile.enabled) null else "Explain",
         semantics = {
             contentDescription = tile.title
             role = Role.Switch
@@ -424,7 +434,9 @@ internal fun TileFace(
     nameSize: TextUnit,
     iconTint: Color? = null,
     stateColor: Color? = null,
-    below: (@Composable () -> Unit)? = null
+    below: (@Composable () -> Unit)? = null,
+    // What TalkBack says the long press does (combinedClickable's onLongClickLabel); null for its own words.
+    longClickLabel: String? = "Explain"
 ) {
     // SystemUI's own sizes (res/values/dimens.xml: qs_tile_height 80dp, qs_corner_radius 28dp): a tile is
     // as tall as its content needs, not square, so a section fits on one screen; our icon stands over the
@@ -437,7 +449,7 @@ internal fun TileFace(
                 .fillMaxSize()
                 .clip(shape)
                 .combinedClickable(
-                    onLongClickLabel = "Explain",
+                    onLongClickLabel = longClickLabel,
                     onLongClick = onLongClick,
                     onClick = onClick
                 )
@@ -479,53 +491,33 @@ internal fun TileFace(
     }
 }
 
-/** A tile's long press (an action tile's, or a tap with nothing to open): the setting's full name and text; a switch tile adds its switch. */
+/**
+ * A tile's explanation (an action tile's long press, or its tap with nothing to open; a dimmed switch tile's tap or
+ * long press): the setting's full name, its one line, Done. A switch tile that can toggle never opens it: its tap and
+ * its long press toggle (SwitchTileView), so no dialog carries a second switch (the user, 2026-12-02).
+ */
 @Composable
 fun SettingsTileDialogs(tile: SettingsTile, onDismiss: () -> Unit) {
-    when (tile) {
-        is SettingsSwitchTile -> SwitchDialog(tile, onDismiss)
-        is SettingsActionTile -> InfoDialog(tile, onDismiss)
-    }
+    InfoDialog(tile, onDismiss)
 }
 
+// Every line of a tile's dialog centred on the dialog's whole width (the user, 2026-12-02: every text centred, always).
 @Composable
-private fun InfoDialog(tile: SettingsActionTile, onDismiss: () -> Unit) {
+private fun InfoDialog(tile: SettingsTile, onDismiss: () -> Unit) {
     ZoneAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(tile.title) },
-        text = { Text(tile.summary, color = MaterialTheme.colorScheme.onSurfaceVariant) },
-        confirmButton = { BoldButton(onClick = onDismiss) { Text("Done") } }
-    )
-}
-
-@Composable
-private fun SwitchDialog(tile: SettingsSwitchTile, onDismiss: () -> Unit) {
-    val haptics = rememberHaptics()
-    val change = { on: Boolean ->
-        haptics.toggle(on)
-        tile.onChange(on)
-    }
-    ZoneAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(tile.title) },
+        title = { Text(tile.title, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) },
         text = {
-            Column {
-                Text(tile.summary, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(top = 16.dp)
-                        .clip(androidx.compose.material3.ShapeDefaults.Large) // inside a tile: Material 3's large, 16 dp
-                        .clickable(enabled = tile.enabled) { change(!tile.checked) }
-                        .padding(vertical = 8.dp, horizontal = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(if (tile.checked) "On" else "Off")
-                    GlassSwitch(checked = tile.checked, onCheckedChange = change, enabled = tile.enabled)
-                }
-            }
+            Text(
+                tile.summary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
         },
         confirmButton = { BoldButton(onClick = onDismiss) { Text("Done") } }
     )
 }
+
+// not ported: SwitchDialog (the switch tile's dialog with its own switch, gone: an enabled tile toggles on its tap and
+// its long press, a dimmed one shows InfoDialog)

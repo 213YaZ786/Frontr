@@ -1,31 +1,33 @@
 package com.frontr.app.screenshot
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.frontr.app.di.appModule
+import com.frontr.app.feature.settings.RefreshDialog
 import com.frontr.app.feature.settings.SettingsIcons
 import com.frontr.app.feature.welcome.WelcomeContent
-import com.frontr.app.ui.component.GlassSlider
-import com.frontr.app.ui.component.QuietButton
+import com.frontr.app.navigation.ReadableScroll
 import com.frontr.app.ui.component.SetupTile
-import com.frontr.app.ui.component.SyncFrequency
-import com.frontr.app.ui.component.ZoneAlertDialog
 import com.frontr.app.ui.component.defaultSyncFrequency
+import com.frontr.app.ui.glass.LocalGlass
+import com.frontr.app.ui.glass.glassGround
+import com.frontr.app.ui.glass.rememberGlassLook
 import com.frontr.app.ui.icon.FrontrIcons
+import com.frontr.app.ui.theme.FrontrTheme
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.After
@@ -35,24 +37,29 @@ import org.junit.runner.RunWith
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * DRAFT for the user's yes (requests.md point 22), nothing of app/src/main changes: the welcome guide as the app draws
- * it today (WelcomeContent: the mark, "Reddit reader", the tiles, the round Start) with one more tile, "Refresh at launch",
- * the Settings tile's icon (SettingsIcons.Timer), its state the stop's tile label ("1 h"), a preset so done, not
- * required. Frontr's guide has no Sources tile (X only, as the other readers' own sources): the tile comes right after
- * Save media. guide_refresh_draft_dialog shows the dialog the tile opens, the Settings one
- * (LaunchRefreshDraftScreenshotTest's RefreshDialog) over the guide, at 1 h. Both with their 200 % text and 360 dp edges.
+ * The welcome guide as the app draws it (WelcomeContent: the mark, "Reddit reader", the tiles, the round Start) with
+ * the tile "Refresh at launch" (requests.md point 22), the Settings tile's icon (SettingsIcons.Timer), its state the
+ * stop's tile label ("1 h"), a preset so done, not required. Frontr's guide has no Sources tile (X only, as the other
+ * readers' own sources): the tile comes right after Save media. guide_refresh_draft_dialog shows the dialog the tile
+ * opens, the app's own: SettingsScreen.kt's RefreshDialog, as WelcomeScreen.kt's tile menu calls it, over the guide, at
+ * 1 h. The dialog is a real window, so its pictures are the window's, as AlertDraftScreenshotTest takes them
+ * (captureEdgeWindow). Both with their 200 % text and 360 dp edges.
  * The stops are Feeder's SyncFrequency (the app holds it as ui/component/LaunchRefresh.kt SyncFrequency):
  * https://github.com/spacecowboy/Feeder/blob/master/app/src/main/java/com/nononsenseapps/feeder/archmodel/SettingsStore.kt#SyncFrequency
  * Ports:
- * https://github.com/213YaZ786/MTGA/blob/main/app/src/test/java/com/mtga/app/screenshot/GuideRefreshDraftScreenshotTest.kt#GuideRefreshDraftScreenshotTest
- * not ported: the test's Stop enum (the kit's SyncFrequency takes its place), GuideContent (Frontr's own WelcomeContent
- * draws its guide, with the Start cookie in place of the pinned BoldButton), MTGA's Sources and X links tiles (X only),
- * SyncFrequency's stringId (plain text here), setSyncFrequency's storage and schedulePeriodicRssSync (a draft keeps
- * nothing, nothing runs in the background)
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/GuideRefreshDraftScreenshotTest.kt#GuideRefreshDraftScreenshotTest
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/AlertDraftScreenshotTest.kt#captureEdgeWindow
+ * not ported: RefreshDialog (the test's copy of the dialog: SettingsScreen.kt's RefreshDialog is drawn), edgeDialog's
+ * picture of the guide behind the dialog (guide_refresh_draft_dialog_behind: the window's picture holds both), the
+ * test's Stop enum (the kit's SyncFrequency takes its place), GuideContent (Frontr's own WelcomeContent draws its guide,
+ * with the Start cookie in place of the pinned BoldButton), MTGA's Sources and X links tiles (X only), SyncFrequency's
+ * stringId (plain text here), setSyncFrequency's storage and schedulePeriodicRssSync (a draft keeps nothing, nothing
+ * runs in the background)
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -79,21 +86,14 @@ class GuideRefreshDraftScreenshotTest : ScreenshotBase() {
         required = false, error = error, onClick = onClick
     )
 
-    // WelcomeGuideDraftScreenshotTest's tiles, Frontr's real choices, the new one after Save media.
+    // WelcomeScreen.kt's tiles with fixed states, their summaries the app's, the new one after Save media.
     private val tiles = listOf(
-        tile("media", "Save media", FrontrIcons.Download, "Posts only",
-            "Posts only keeps the text and the links of what you read on the phone. Images and videos " +
-                "also saves the pictures and the videos, which spends your data. Tap to choose.", done = true),
+        tile("media", "Save media", FrontrIcons.Download, "Posts only", "Saved to Pictures and Movies", done = true),
         tile("refresh", "Refresh at launch", SettingsIcons.Timer, defaultSyncFrequency.tile,
-            "When Frontr opens, a subreddit is read again once its last read is older than this. Tap to choose.", done = true),
-        tile("updates", "Updates", SettingsIcons.Update, "Install",
-            "When a new version is out, Frontr can install it when you leave the app. " +
-                "Android's permission to install is needed once.", done = true),
-        tile("notify", "New posts", FrontrIcons.Bell, "Off",
-            "A notification when the subreddits you follow get new posts. Tap to turn on.", done = true),
-        tile("links", "Reddit links", SettingsIcons.Link, "Off",
-            "reddit.com links tapped anywhere open in Frontr once Android's \"Open supported links\" " +
-                "is on for it. Tap to open that page.", done = false)
+            "Feeds older than this are read again", done = true),
+        tile("updates", "Updates", SettingsIcons.Update, "Install", "Tell you, or install when you leave the app", done = true),
+        tile("notify", "New posts", FrontrIcons.Bell, "Off", "Checks in the background, uses battery", done = true),
+        tile("links", "Reddit links", SettingsIcons.Link, "Off", "Open reddit.com links in Frontr", done = false)
     )
 
     @Test
@@ -105,60 +105,62 @@ class GuideRefreshDraftScreenshotTest : ScreenshotBase() {
     @Test
     fun edge() = captureEdge("guide_refresh_draft") { Guide(open = false) }
 
-    // ScreenshotBase's captureEdge shoots the root, which leaves a dialog's window out: the dialog is taken here, in the
-    // step before it, with Roborazzi's captureScreenRoboImage as capture(window = true) does; the root picture the base
-    // then writes (the guide behind the dialog) goes to its own name.
     @Test
-    fun edgeDialog() {
-        val edges = listOf("font200", "narrow")
-        var shot = 0
-        captureEdge(
-            "guide_refresh_draft_dialog_behind",
-            interact = {
-                captureScreenRoboImage(
-                    "src/test/screenshots/guide_refresh_draft_dialog_edge_${edges[shot++]}.png",
-                    roborazziOptions = RoborazziOptions(
-                        compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0f),
-                        recordOptions = RoborazziOptions.RecordOptions(resizeScale = 0.5)
-                    )
-                )
-            }
-        ) { Guide(open = true) }
-    }
+    fun edgeDialog() = captureEdgeWindow("guide_refresh_draft_dialog") { Guide(open = true) }
 
+    // The guide, and over it the app's dialog the Refresh at launch tile opens, as WelcomeScreen.kt's tile menu does.
     @Composable
     private fun Guide(open: Boolean) {
         WelcomeContent(tiles, reopened = false, onStart = {})
-        if (open) RefreshDialog(defaultSyncFrequency)
+        if (open) {
+            var stop by remember { mutableStateOf(defaultSyncFrequency) }
+            RefreshDialog(selected = stop, onPick = { stop = it }, onDismiss = {})
+        }
     }
 
-    // ChoiceDialog's frame: ZoneAlertDialog with the title, a centred text and its one button; the slider is the choice.
-    // https://github.com/213YaZ786/MTGA/blob/main/app/src/test/java/com/mtga/app/screenshot/GuideRefreshDraftScreenshotTest.kt#RefreshDialog
-    @Composable
-    private fun RefreshDialog(start: SyncFrequency) {
-        var index by remember { mutableFloatStateOf(start.ordinal.toFloat()) }
-        val current = SyncFrequency.entries[index.toInt().coerceIn(0, SyncFrequency.entries.lastIndex)]
-        ZoneAlertDialog(
-            onDismissRequest = {},
-            title = { Text("Refresh at launch") },
-            text = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        current.line,
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    GlassSlider(
-                        value = index,
-                        onValueChange = { index = it },
-                        valueRange = 0f..(SyncFrequency.entries.size - 1).toFloat(),
-                        steps = SyncFrequency.entries.size - 2,
-                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp)
-                    )
+    // ScreenshotBase's captureEdge with the window's capture, since the dialog is a window of its own (onRoot finds two
+    // roots): the screen at 200 % text and on a 360 dp phone, by day, the font scale and the qualifiers put back after.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/AlertDraftScreenshotTest.kt#captureEdgeWindow
+    private fun captureEdgeWindow(name: String, body: @Composable () -> Unit) {
+        val savedQualifiers = RuntimeEnvironment.getQualifiers()
+        val savedFontScale = RuntimeEnvironment.getFontScale()
+        try {
+            listOf(
+                Triple("font200", "w411dp-h914dp-420dpi", 2f),
+                Triple("narrow", "w360dp-h760dp-xhdpi", 1f)
+            ).forEach { (edge, qualifiers, fontScale) ->
+                RuntimeEnvironment.setQualifiers(qualifiers)
+                RuntimeEnvironment.setFontScale(fontScale)
+                val picture = edgePictures++
+                compose.activity.setContent {
+                    CompositionLocalProvider(LocalInspectionMode provides true) {
+                        FrontrTheme(darkTheme = false, dynamicColor = false) {
+                            val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
+                            CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+                                key(picture) {
+                                    Box(Modifier.fillMaxSize().glassGround(look, MaterialTheme.colorScheme.background)) {
+                                        ReadableScroll { body() }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
-            },
-            confirmButton = { QuietButton(onClick = {}) { Text("Done") } }
-        )
+                compose.waitForIdle()
+                captureScreenRoboImage("src/test/screenshots/${name}_edge_${edge}.png", roborazziOptions = edgeOptions)
+            }
+        } finally {
+            RuntimeEnvironment.setQualifiers(savedQualifiers)
+            if (RuntimeEnvironment.getFontScale() != savedFontScale) RuntimeEnvironment.setFontScale(savedFontScale)
+        }
     }
+
+    // ScreenshotBase's pictures counter, for the edge pictures: a key per picture gives each its own saved state.
+    private var edgePictures = 1000
+
+    // ScreenshotBase's options: pixel-perfect, recorded at half size.
+    private val edgeOptions = RoborazziOptions(
+        compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0f),
+        recordOptions = RoborazziOptions.RecordOptions(resizeScale = 0.5)
+    )
 }

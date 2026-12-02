@@ -102,7 +102,7 @@ fun SavedMediaScreen(
                     // The state alone, one title and one instruction (requests.md point 42).
                     EmptyZone(
                         title = "Nothing saved yet",
-                        message = "Turn on saving in Settings, Media.",
+                        message = "Turn on saving in Settings, Media",
                         modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = LocalReadableInset.current)
                     )
                 }

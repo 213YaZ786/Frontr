@@ -1,185 +1,129 @@
 package com.frontr.app.screenshot
 
-import androidx.compose.foundation.interaction.FocusInteraction
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
+import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.maxLength
-import androidx.compose.material3.LocalTextStyle
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.ProvideTextStyle
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.AnnotatedString
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.frontr.app.ui.component.BoldButton
-import com.frontr.app.ui.component.DialogNameField
-import com.frontr.app.ui.component.DialogPane
-import com.frontr.app.ui.component.QuietButton
-import com.frontr.app.ui.component.rememberDialogNameState
+import com.frontr.app.feature.accounts.NameDialog
+import com.frontr.app.navigation.ReadableScroll
+import com.frontr.app.ui.glass.LocalGlass
+import com.frontr.app.ui.glass.glassGround
+import com.frontr.app.ui.glass.rememberGlassLook
+import com.frontr.app.ui.theme.FrontrTheme
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * DRAFT for the user's yes (requests.md point 12), nothing of app/src/main changes: the name field of the New folder
- * dialog. Frames: today (FoldersScreen's NameDialog, a plain TextField with a placeholder, text centred by the dialog's
- * text slot), then the kit's field (ZoneDialog.kt DialogNameField and rememberDialogNameState: an outlined field, the
- * label "Folder name" in the field, rising onto the outline when touched, the cursor at the start) empty, touched
- * and typed "Android news", and Rename with the current name selected whole.
- * A ZoneAlertDialog is a window of its own, so five of them cannot share one picture: each frame is the dialog's pane
- * (the app's real DialogPane, the same glass) with a local copy of ZoneAlertContent's layout (24 dp, title in
- * headlineSmall, buttons sharing the width, the app's BoldButton and QuietButton), all centred as it is.
- * The empty frames (untouched, touched) draw the same outlined field as DialogNameField with an interaction source,
- * because Robolectric's window never takes focus: the kit's field is used as it is for the typed and Rename frames.
- * Pictures: name_field_draft (today, empty, touched), name_field_draft_typed (typed, Rename), each with its 200 % text
- * and 360 dp edges.
+ * The New folder dialog of Folders (requests.md point 12), drawn by the app's own NameDialog (FoldersScreen.kt) as
+ * FoldersScreen calls it: the title, the kit's field (ZoneDialog.kt DialogNameField and rememberDialogNameState: an
+ * outlined field, the label "Folder name" in the field, rising onto the outline once it holds a name) and Cancel and
+ * Create, nothing else. The dialog is a real window, so its pictures are the window's, as AlertDraftScreenshotTest
+ * takes them (captureEdgeWindow).
+ * Pictures: name_field_draft (empty, Create off) and name_field_draft_typed ("Android news" typed, Create on), each with
+ * its 200 % text and 360 dp edges. The name is typed through the field's SetText action, as Compose's
+ * performTextReplacement sends it, since Robolectric's dialog window never takes focus.
  * Compared: Android Files' DocumentsUI New folder dialog (outlined TextInputLayout, hint floats as a label, focus on
  * open, Done creates, maxLength 255), Google Drive's New folder, iOS Files.
- * Port of MTGA's validated draft:
- * https://github.com/213YaZ786/MTGA/blob/main/app/src/test/java/com/mtga/app/screenshot/NameFieldDraftScreenshotTest.kt#Frames
- * https://github.com/LineageOS/android_packages_apps_DocumentsUI/blob/lineage-24.0/src/com/android/documentsui/CreateDirectoryFragment.java#onCreateDialog
- * https://github.com/LineageOS/android_packages_apps_DocumentsUI/blob/lineage-24.0/res/layout/dialog_file_name.xml#input_wrapper
- * not ported: DocumentsUI's createDirectory, onShowDialog, the error of a name taken and ensureKeyboardPresent (no
- * keyboard in a picture); the other samples of TextFieldSamples
+ * Ports:
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/NameFieldDraftScreenshotTest.kt#NameFieldDraftScreenshotTest
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/AlertDraftScreenshotTest.kt#captureEdgeWindow
+ * https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-test/src/commonMain/kotlin/androidx/compose/ui/test/TextActions.kt#performTextReplacement
+ * not ported: Frames, Frame (the test's copy of ZoneAlertContent's layout around a DialogPane: the app's NameDialog and
+ * its ZoneAlertDialog are drawn), TodayField (the TextField the dialog had before the kit's field), ProposedField (a
+ * copy of DialogNameField's outlined field with an interaction source: the kit's own field is drawn), the Rename frame
+ * (NameDialog with the name selected: Rename is the same dialog with another title and button); DocumentsUI's
+ * createDirectory, onShowDialog, the error of a name taken and ensureKeyboardPresent (no keyboard in a picture)
  */
-@OptIn(ExperimentalLayoutApi::class)
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(application = android.app.Application::class, sdk = [36])
 class NameFieldDraftScreenshotTest : ScreenshotBase() {
 
     @Test
-    fun draft() = capture("name_field_draft") { Frames(first = true) }
-
-    // A phone is too short for five dialogs: the typed and Rename frames are a second picture.
-    @Test
-    fun draftTyped() = capture("name_field_draft_typed") { Frames(first = false) }
+    fun draft() = capture("name_field_draft", window = true) { NewFolder() }
 
     @Test
-    fun edge() = captureEdge("name_field_draft") { Frames(first = true) }
+    fun draftTyped() = capture("name_field_draft_typed", interact = ::typeName, window = true) { NewFolder() }
 
     @Test
-    fun edgeTyped() = captureEdge("name_field_draft_typed") { Frames(first = false) }
+    fun edge() = captureEdgeWindow("name_field_draft") { NewFolder() }
 
-    // https://github.com/213YaZ786/MTGA/blob/main/app/src/test/java/com/mtga/app/screenshot/NameFieldDraftScreenshotTest.kt#Frames
+    @Test
+    fun edgeTyped() = captureEdgeWindow("name_field_draft_typed", interact = ::typeName) { NewFolder() }
+
+    // FoldersScreen's call of New folder.
     @Composable
-    private fun Frames(first: Boolean) {
-        FlowRow(
-            Modifier.fillMaxWidth().padding(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (first) {
-                Frame("New folder", "Create") { TodayField() }
-                Frame("New folder", "Create") { ProposedField(focus = false) }
-                Frame("New folder", "Create") { ProposedField(focus = true) }
-            } else {
-                Frame("New folder", "Create") {
-                    DialogNameField(state = rememberDialogNameState("Android news"), label = "Folder name", onDone = {})
-                }
-                Frame("Rename", "Rename") {
-                    DialogNameField(state = rememberDialogNameState("Android news", selectAll = true), label = "Folder name", onDone = {})
-                }
-            }
-        }
+    private fun NewFolder() {
+        NameDialog(title = "New folder", initial = "", confirm = "Create", onConfirm = {}, onDismiss = {})
     }
 
-    // https://github.com/213YaZ786/MTGA/blob/main/app/src/test/java/com/mtga/app/screenshot/NameFieldDraftScreenshotTest.kt#Frame
-    @Composable
-    private fun Frame(title: String, confirm: String, field: @Composable () -> Unit) {
-        Box(Modifier.widthIn(min = 280.dp, max = 560.dp)) {
-            DialogPane {
-                Column(Modifier.padding(24.dp)) {
-                    Box(Modifier.padding(bottom = 16.dp).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                        Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-                    }
-                    // ZoneAlertContent's text slot (ZoneDialog.kt): bodyMedium merged in, text centred.
-                    ProvideTextStyle(LocalTextStyle.current.merge(MaterialTheme.typography.bodyMedium).copy(textAlign = TextAlign.Center)) {
-                        Box(Modifier.padding(bottom = 24.dp).fillMaxWidth(), contentAlignment = Alignment.TopCenter) { field() }
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.weight(1f), propagateMinConstraints = true) { QuietButton(onClick = {}) { Text("Cancel") } }
-                        Box(Modifier.weight(1f), propagateMinConstraints = true) {
-                            BoldButton(onClick = {}, filled = true) { Text(confirm) }
+    // performTextReplacement's step: the field's SetText action with the new text.
+    private fun typeName() {
+        compose.onNode(hasSetTextAction()).performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString("Android news")) }
+        compose.waitForIdle()
+    }
+
+    // ScreenshotBase's captureEdge with the window's capture, since the dialog is a window of its own (onRoot finds two
+    // roots): the screen at 200 % text and on a 360 dp phone, by day, the font scale and the qualifiers put back after.
+    // [interact] as captureEdge's, once the screen has settled.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/AlertDraftScreenshotTest.kt#captureEdgeWindow
+    private fun captureEdgeWindow(name: String, interact: () -> Unit = {}, body: @Composable () -> Unit) {
+        val savedQualifiers = RuntimeEnvironment.getQualifiers()
+        val savedFontScale = RuntimeEnvironment.getFontScale()
+        try {
+            listOf(
+                Triple("font200", "w411dp-h914dp-420dpi", 2f),
+                Triple("narrow", "w360dp-h760dp-xhdpi", 1f)
+            ).forEach { (edge, qualifiers, fontScale) ->
+                RuntimeEnvironment.setQualifiers(qualifiers)
+                RuntimeEnvironment.setFontScale(fontScale)
+                val picture = edgePictures++
+                compose.activity.setContent {
+                    CompositionLocalProvider(LocalInspectionMode provides true) {
+                        FrontrTheme(darkTheme = false, dynamicColor = false) {
+                            val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
+                            CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+                                key(picture) {
+                                    Box(Modifier.fillMaxSize().glassGround(look, MaterialTheme.colorScheme.background)) {
+                                        ReadableScroll { body() }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
+                compose.waitForIdle()
+                interact()
+                captureScreenRoboImage("src/test/screenshots/${name}_edge_${edge}.png", roborazziOptions = edgeOptions)
             }
+        } finally {
+            RuntimeEnvironment.setQualifiers(savedQualifiers)
+            if (RuntimeEnvironment.getFontScale() != savedFontScale) RuntimeEnvironment.setFontScale(savedFontScale)
         }
     }
 
-    // NameDialog's field today (FoldersScreen.kt): a TextField with a placeholder, focused.
-    // https://github.com/213YaZ786/MTGA/blob/main/app/src/test/java/com/mtga/app/screenshot/NameFieldDraftScreenshotTest.kt#TodayField
-    @Composable
-    private fun TodayField() {
-        var name by remember { mutableStateOf("") }
-        val source = remember { MutableInteractionSource() }
-        LaunchedEffect(Unit) {
-            withFrameNanos { }
-            source.emit(FocusInteraction.Focus())
-        }
-        TextField(
-            value = name,
-            onValueChange = { name = it },
-            singleLine = true,
-            placeholder = { Text("Folder name") },
-            interactionSource = source,
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
+    // ScreenshotBase's pictures counter, for the edge pictures: a key per picture gives each its own saved state.
+    private var edgePictures = 1000
 
-    // DialogNameField's own outlined field, empty, with an interaction source so the picture can show it touched: the
-    // label rests in the field, or rises onto the outline.
-    // https://github.com/213YaZ786/MTGA/blob/main/app/src/test/java/com/mtga/app/screenshot/NameFieldDraftScreenshotTest.kt#ProposedField
-    @Composable
-    private fun ProposedField(focus: Boolean) {
-        val state = rememberDialogNameState()
-        val requester = remember { FocusRequester() }
-        // Robolectric's window never takes focus, so requestFocus alone draws no focused state: the same focus is
-        // also sent through the interaction source, which is what the field reads to draw it (Material's previews do it).
-        val source = remember { MutableInteractionSource() }
-        if (focus) LaunchedEffect(Unit) {
-            withFrameNanos { }
-            requester.requestFocus()
-            withFrameNanos { }
-            source.emit(FocusInteraction.Focus())
-        }
-        OutlinedTextField(
-            state = state,
-            lineLimits = TextFieldLineLimits.SingleLine,
-            label = { Text("Folder name") },
-            textStyle = LocalTextStyle.current.copy(textAlign = TextAlign.Start),
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-            inputTransformation = InputTransformation.maxLength(255),
-            interactionSource = source,
-            modifier = Modifier.fillMaxWidth().focusRequester(requester)
-        )
-    }
+    // ScreenshotBase's options: pixel-perfect, recorded at half size.
+    private val edgeOptions = RoborazziOptions(
+        compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0f),
+        recordOptions = RoborazziOptions.RecordOptions(resizeScale = 0.5)
+    )
 }

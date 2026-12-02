@@ -150,7 +150,7 @@ private fun VideoPage(item: MediaItem, url: String, active: Boolean) {
             verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text("This video could not be played here.", color = Color.White)
+            Text("This video could not be played", color = Color.White)
             BoldButton(onClick = { uriHandler.openUri(item.downloadUrl) }, filled = true) {
                 Text("Open in browser")
             }

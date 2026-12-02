@@ -179,7 +179,7 @@ fun AccountsScreen(
         onUnreadable = {
             openWhenClean = false
             haptics.reject()
-            Toast.makeText(context, "Google did not say where this link leads. Open it and copy the page address.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Google hides where this link leads", Toast.LENGTH_SHORT).show()
         }
     )
 
@@ -199,7 +199,7 @@ fun AccountsScreen(
         val text = PastedText.query(clip) { "reddit.com/" in it || "redd.it/" in it }
         if (text.isEmpty()) {
             haptics.reject()
-            Toast.makeText(context, "Nothing to paste. Copy a subreddit or a post link first.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Nothing to paste", Toast.LENGTH_SHORT).show()
             return
         }
         query = text
@@ -379,7 +379,7 @@ fun AccountsScreen(
                 }
             } else if (trimmed.isNotEmpty() && candidate == null && visible.isEmpty()) {
                 item(key = "invalid") {
-                    Hint("Not a subreddit name. Type it as it appears after r/, like Android, or paste a link.")
+                    Hint("Not a subreddit name")
                 }
             }
 
@@ -402,7 +402,7 @@ fun AccountsScreen(
                 item(key = "folder-empty") {
                     EmptyZone(
                         title = "Nothing in $folder",
-                        message = "File subreddits here in Folders.",
+                        message = "File subreddits here",
                         actionLabel = "Open Folders",
                         onAction = onOpenFolders,
                         modifier = Modifier.fillParentMaxHeight(0.7f)
@@ -491,11 +491,6 @@ private fun CandidateCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    "Tap to read it, or choose its order and follow",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                )
                 choices()
             }
             BoldButton(onClick = onFollow, filled = true) { Text("Follow") }
@@ -518,7 +513,7 @@ private fun Hint(text: String) {
 private fun EmptyState(modifier: Modifier = Modifier) {
     EmptyZone(
         title = "No subreddits yet",
-        message = "Type a name or paste a link above.",
+        message = "Type a name or paste a link",
         modifier = modifier
     )
 }

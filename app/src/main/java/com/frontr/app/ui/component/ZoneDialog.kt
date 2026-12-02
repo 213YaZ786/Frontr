@@ -20,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -82,33 +83,8 @@ fun ZoneAlertDialog(
 ) {
     val glass = LocalGlass.current
     val blur = rememberCrossWindowBlur()
-    // MaterialAlertDialogBuilder's background inset: the pane kept 24 dp from each side of the screen, the glass drawn
-    // inside it, so a phone shows the screen less 48 dp and a tablet the 560 dp at most, centred. The inset lies inside the
-    // dialog's content, which Compose's DialogLayout counts as inside (isInsideContent: the child's left to right, top to
-    // bottom), so DialogWrapper.onTouchEvent would not close the dialog on a tap there: its steps are taken here for the
-    // inset, a press that starts outside the pane and lifts calls onDismissRequest when dismissOnClickOutside.
-    // https://github.com/material-components/material-components-android/blob/master/lib/java/com/google/android/material/dialog/res/values-h480dp/dimens.xml#mtrl_alert_dialog_background_inset_start
-    // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/window/AndroidDialog.android.kt#DialogLayout
-    // not ported: mtrl_alert_dialog_background_inset_top, mtrl_alert_dialog_background_inset_bottom (80 dp: the window already stops at the system bars and the text scrolls)
-    // not ported: updateProperties, internalOnMeasure, getMaxDialogHeightExcludingInsets, internalOnLayout, setContent (the dialog's window, Compose's own)
-    // not ported: onApplyWindowInsets, insetValue, onStart, onProgress, Content (the window's insets and its composition, Compose's own)
-    // not ported: isInsideContent (its left and right are the inset's here, read on the press)
-    val dismissOnClickOutside = properties.dismissOnClickOutside
-    val layoutDirection = LocalLayoutDirection.current
-    val backgroundInset = Modifier
-        .pointerInput(onDismissRequest, dismissOnClickOutside, layoutDirection) {
-            if (!dismissOnClickOutside) return@pointerInput
-            val insetStart = AlertDialogBackgroundInsetStart.roundToPx()
-            val insetEnd = AlertDialogBackgroundInsetEnd.roundToPx()
-            awaitEachGesture {
-                val event = awaitFirstDown(requireUnconsumed = false)
-                val left = if (layoutDirection == LayoutDirection.Ltr) insetStart else insetEnd
-                val right = size.width - (if (layoutDirection == LayoutDirection.Ltr) insetEnd else insetStart)
-                val isPressOutside = event.position.x.roundToInt() !in left..right
-                if (isPressOutside && waitForUpOrCancellation() != null) onDismissRequest()
-            }
-        }
-        .padding(start = AlertDialogBackgroundInsetStart, end = AlertDialogBackgroundInsetEnd)
+    // MaterialAlertDialogBuilder's background inset, a tap in it closing the dialog ([dialogBackgroundInset]).
+    val backgroundInset = Modifier.dialogBackgroundInset(onDismissRequest, properties.dismissOnClickOutside)
     // Material's BasicAlertDialog gives the window, the 280..560 dp width and the pane title
     // TalkBack reads (AlertDialog.kt, BasicAlertDialog:
     // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AlertDialog.kt).
@@ -156,6 +132,44 @@ fun ZoneAlertDialog(
 // not ported: mtrl_alert_dialog_background_inset_top, mtrl_alert_dialog_background_inset_bottom (80 dp: the window already stops at the system bars and the text scrolls)
 private val AlertDialogBackgroundInsetStart = 24.dp
 private val AlertDialogBackgroundInsetEnd = 24.dp
+
+/**
+ * MaterialAlertDialogBuilder's background inset: the pane kept 24 dp from each side of the screen, the glass drawn
+ * inside it, so a phone shows the screen less 48 dp and a tablet the 560 dp at most, centred. The inset lies inside the
+ * dialog's content, which Compose's DialogLayout counts as inside (isInsideContent: the child's left to right, top to
+ * bottom), so DialogWrapper.onTouchEvent would not close the dialog on a tap there: its steps are taken here for the
+ * inset, a press that starts outside the pane and lifts calls [onDismissRequest] when [dismissOnClickOutside].
+ * ZoneAlertDialog's, and DialogPane's when the pane is its Dialog window's whole content.
+ * https://github.com/material-components/material-components-android/blob/master/lib/java/com/google/android/material/dialog/res/values-h480dp/dimens.xml#mtrl_alert_dialog_background_inset_start
+ * https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/window/AndroidDialog.android.kt#DialogLayout
+ * not ported: mtrl_alert_dialog_background_inset_top, mtrl_alert_dialog_background_inset_bottom (80 dp: the window already stops at the system bars and the text scrolls)
+ * not ported: updateProperties, internalOnMeasure, getMaxDialogHeightExcludingInsets, internalOnLayout, setContent (the dialog's window, Compose's own)
+ * not ported: onApplyWindowInsets, insetValue, onStart, onProgress, Content (the window's insets and its composition, Compose's own)
+ * not ported: isInsideContent (its left and right are the inset's here, read on the press)
+ */
+@Composable
+fun Modifier.dialogBackgroundInset(onDismissRequest: () -> Unit, dismissOnClickOutside: Boolean = true): Modifier {
+    val layoutDirection = LocalLayoutDirection.current
+    return this
+        .pointerInput(onDismissRequest, dismissOnClickOutside, layoutDirection) {
+            if (!dismissOnClickOutside) return@pointerInput
+            val insetStart = AlertDialogBackgroundInsetStart.roundToPx()
+            val insetEnd = AlertDialogBackgroundInsetEnd.roundToPx()
+            awaitEachGesture {
+                val event = awaitFirstDown(requireUnconsumed = false)
+                val left = if (layoutDirection == LayoutDirection.Ltr) insetStart else insetEnd
+                val right = size.width - (if (layoutDirection == LayoutDirection.Ltr) insetEnd else insetStart)
+                val isPressOutside = event.position.x.roundToInt() !in left..right
+                if (isPressOutside && waitForUpOrCancellation() != null) onDismissRequest()
+            }
+        }
+        .padding(start = AlertDialogBackgroundInsetStart, end = AlertDialogBackgroundInsetEnd)
+}
+
+// Material 3's AlertDialog width, BasicAlertDialog's sizeIn: 280 dp at least, 560 dp at most.
+// https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AlertDialog.kt#DialogMaxWidth
+internal val DialogMinWidth = 280.dp
+internal val DialogMaxWidth = 560.dp
 
 /**
  * Material 3's AlertDialogContent (AlertDialog.kt of
@@ -493,16 +507,27 @@ fun Modifier.dialogGlass(shape: Shape, look: com.frontr.app.ui.glass.GlassLook, 
 /**
  * The pane of a dialog of its own (a sheet of choices in a Dialog): the
  * same glass over the blurred screen as [ZoneAlertDialog], opaque below Android 12 where nothing blurs.
- * It wraps its content and its caller sizes it, so it takes no side inset of its own.
+ * Without [onDismissRequest] it wraps its content and its caller sizes it (a pane inside BasicAlertDialog, a draft
+ * drawn in the screen), so it takes no side inset of its own. Given [onDismissRequest], the pane is its Dialog
+ * window's whole content (LinkSheet) and is framed as [ZoneAlertDialog]'s: 24 dp from each side, a tap there closing
+ * it ([dialogBackgroundInset]), 280 to 560 dp wide (BasicAlertDialog's sizeIn), centred by the window's DialogLayout.
  */
 @Composable
-fun DialogPane(shape: Shape = androidx.compose.material3.ShapeDefaults.ExtraLarge, content: @Composable () -> Unit) {
+fun DialogPane(
+    shape: Shape = androidx.compose.material3.ShapeDefaults.ExtraLarge,
+    onDismissRequest: (() -> Unit)? = null,
+    content: @Composable () -> Unit
+) {
     val look = LocalGlass.current
     val blur = rememberCrossWindowBlur()
     if (look != null) BlurBehind(blur = blur)
+    val frame = if (onDismissRequest == null) Modifier
+    else Modifier.dialogBackgroundInset(onDismissRequest).sizeIn(minWidth = DialogMinWidth, maxWidth = DialogMaxWidth)
     androidx.compose.foundation.layout.Box(
-        if (look != null) Modifier.dialogGlass(shape, look, blur)
-        else Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, shape)
+        frame.then(
+            if (look != null) Modifier.dialogGlass(shape, look, blur)
+            else Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh, shape)
+        )
     ) {
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface) { content() }
     }

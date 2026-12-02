@@ -217,7 +217,7 @@ private fun rememberSetup(): Setup {
                 !canNotify && mediaRefused -> "Saved, no progress bar"
                 else -> "Images and videos"
             },
-            summary = "Images and videos you save go to the Pictures and Movies folders. Tap to choose.",
+            summary = "Saved to Pictures and Movies",
             done = true, required = false,
             // Saving shows its progress as a notification: refused, the tap opens Android's notification page.
             error = chosen != AutoDownload.OFF && !canNotify && mediaRefused,
@@ -259,7 +259,7 @@ private fun rememberSetup(): Setup {
         SetupTile(
             id = "refresh", name = "Refresh at launch", title = "Refresh at launch", icon = SettingsIcons.Timer,
             state = current.launchRefresh.tile,
-            summary = "When the app opens, a feed is read again once its last read is older than this. Tap to choose.",
+            summary = "Feeds older than this are read again",
             done = true, required = false,
             onClick = { choosing = "refresh" },
             menu = {
@@ -277,8 +277,7 @@ private fun rememberSetup(): Setup {
                 current.updates == UpdateMode.INSTALL && !canInstall -> "Installs not allowed"
                 else -> updatesLabel(current.updates)
             },
-            summary = "When a new version is out, Frontr can tell you, or install it when you leave the app. " +
-                "Android's permission to install is needed once.",
+            summary = "Tell you, or install when you leave the app",
             done = viaStore || current.updates != UpdateMode.INSTALL || canInstall, required = false,
             error = !viaStore && current.updates == UpdateMode.INSTALL && !canInstall,
             onClick = {
@@ -293,8 +292,7 @@ private fun rememberSetup(): Setup {
                 !canNotify -> "Notifications off"
                 else -> "Notify me"
             },
-            summary = "A notification when the subreddits you follow get new posts. Frontr then checks in the " +
-                "background, which costs battery.",
+            summary = "Checks in the background, uses battery",
             done = !notifyOn || canNotify, required = false,
             error = notifyOn && !canNotify,
             onClick = { dialog.value = OpenDialog.NOTIFY }
@@ -302,8 +300,7 @@ private fun rememberSetup(): Setup {
         SetupTile(
             id = "links", name = "Reddit links", title = "Reddit links", icon = SettingsIcons.Link,
             state = if (linksOn) "On" else "Off",
-            summary = "reddit.com links tapped anywhere open in Frontr once Android's \"Open supported links\" " +
-                "is on for it. Tap to open that page.",
+            summary = "Open reddit.com links in Frontr",
             done = linksOn, required = false,
             onClick = { openLinkSettings(context) }
         )

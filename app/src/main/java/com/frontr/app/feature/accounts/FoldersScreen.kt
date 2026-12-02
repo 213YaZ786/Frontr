@@ -133,31 +133,16 @@ fun FoldersScreen(
     }
 
     deleting?.let { name ->
-        val count = rows.count { it.folder == name }
-        ZoneAlertDialog(
-            onDismissRequest = { deleting = null },
-            // Drops touches while another app's window covers the dialog, as ZoneDialog's WebViewBlockActivity port.
-            refuseObscuredTaps = true,
-            title = { Text("Delete $name?") },
-            text = {
-                Text(
-                    if (count == 0) {
-                        "Nothing is filed here."
-                    } else {
-                        "Its ${if (count == 1) "subreddit goes" else "$count subreddits go"} back " +
-                            "to ${FollowedAccount.MAIN}. Nothing is unfollowed."
-                    }
-                )
+        DeleteFolderDialog(
+            name = name,
+            count = rows.count { it.folder == name },
+            onDelete = {
+                haptics.done()
+                viewModel.deleteFolder(name)
+                if (open == name) open = null
+                deleting = null
             },
-            confirmButton = {
-                BoldButton(filled = true, onClick = {
-                    haptics.done()
-                    viewModel.deleteFolder(name)
-                    if (open == name) open = null
-                    deleting = null
-                }) { Text("Delete") }
-            },
-            dismissButton = { QuietButton(onClick = { deleting = null }) { Text("Cancel") } }
+            onDismiss = { deleting = null }
         )
     }
 
@@ -348,7 +333,7 @@ private fun FolderBody(
                 Column(Modifier.padding(bottom = 8.dp)) {
                     if (rows.isEmpty()) {
                         Text(
-                            "Follow a subreddit first, then file it here.",
+                            "No subreddit followed",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
@@ -415,9 +400,31 @@ private fun FolderBody(
     }
 }
 
-// https://github.com/213YaZ786/MTGA/blob/main/app/src/main/java/com/mtga/app/feature/accounts/FoldersScreen.kt#NameDialog
+/**
+ * Delete a folder: the title, the count of its subreddits going back to Main as the one line (none for an empty
+ * folder), Delete and Cancel. Moved out of FoldersScreen's deleting dialog unchanged, so that a picture draws it.
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/accounts/FoldersScreen.kt#FoldersScreen
+ * not ported: FoldersScreen, FoldersContent and the rest of the file (only the deleting dialog moves here)
+ */
 @Composable
-private fun NameDialog(
+internal fun DeleteFolderDialog(name: String, count: Int, onDelete: () -> Unit, onDismiss: () -> Unit) {
+    ZoneAlertDialog(
+        onDismissRequest = onDismiss,
+        // Drops touches while another app's window covers the dialog, as ZoneDialog's WebViewBlockActivity port.
+        refuseObscuredTaps = true,
+        title = { Text("Delete $name?") },
+        text = if (count == 0) null else {
+            { Text("$count ${if (count == 1) "subreddit goes" else "subreddits go"} back to ${FollowedAccount.MAIN}") }
+        },
+        confirmButton = { BoldButton(filled = true, onClick = onDelete) { Text("Delete") } },
+        dismissButton = { QuietButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+// https://github.com/213YaZ786/MTGA/blob/main/app/src/main/java/com/mtga/app/feature/accounts/FoldersScreen.kt#NameDialog
+// Internal so that NameFieldDraftScreenshotTest draws the app's own dialog.
+@Composable
+internal fun NameDialog(
     title: String,
     initial: String,
     confirm: String,

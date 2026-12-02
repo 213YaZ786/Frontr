@@ -18,7 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 /**
@@ -57,15 +56,7 @@ fun FolderDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (creating) {
-                    // Folders have their own file, so emptying one does not
-                    // delete it. Saying so keeps people from fearing to.
-                    Text(
-                        "An empty folder stays until you delete it in Subreddits, Folders.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
-                    )
+                    // The field alone: the title says what it is for.
                     DialogNameField(nameState, "Folder name", onDone = { if (name.isNotBlank()) onSelect(name.trim()) })
                 } else {
                     everything?.let { Choice(it, selected == null) { onSelect(null) } }

@@ -119,7 +119,7 @@ fun DebugLogScreen(onBack: () -> Unit) {
         if (entries.isEmpty()) {
             EmptyZone(
                 title = "Nothing recorded yet",
-                message = "Open a subreddit, then come back.",
+                message = "Open a subreddit",
                 modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = LocalReadableInset.current)
             )
             return@Scaffold

@@ -243,10 +243,13 @@ fun FeedScreen(
                 )
             }
 
+            // The failure as the empty state is drawn: with no post under it, in the middle of the room under the header
+            // (EmptyZone's fillParentMaxHeight below); above posts, a block under the header.
             state.error?.let {
                 item(key = "error") {
                     ErrorPanel(
-                        modifier = Modifier.padding(horizontal = readable).padding(16.dp),
+                        modifier = (if (shown.isEmpty()) Modifier.fillParentMaxHeight(0.5f) else Modifier)
+                            .padding(horizontal = readable).animateItem(),
                         error = it,
                         onRetry = viewModel::refresh
                     )
@@ -259,7 +262,7 @@ fun FeedScreen(
                 if (!state.loading && state.error == null) item(key = "empty") {
                     EmptyZone(
                         title = if (user != null) "No posts or comments yet" else "No posts yet",
-                        message = if (user != null) "" else "Pull down to refresh.",
+                        message = if (user != null) "" else "Pull down to refresh",
                         modifier = Modifier.fillParentMaxHeight(0.5f).padding(horizontal = readable).animateItem()
                     )
                 }

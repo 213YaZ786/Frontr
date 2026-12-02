@@ -128,7 +128,7 @@ private val SECTIONS = listOf(APPEARANCE, MEDIA, READING, BACKGROUND, STORAGE, S
 // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#SettingsScreen
 private fun keepPlaceTile(checked: Boolean, onChange: (Boolean) -> Unit) = SettingsSwitchTile(
     id = "keepPlace", name = "Keep my place", title = "Keep my place", icon = FrontrIcons.Bookmark,
-    summary = "Home opens where you left it.",
+    summary = "Home opens where you left it",
     checked = checked, onChange = onChange
 )
 
@@ -138,28 +138,28 @@ private fun keepPlaceTile(checked: Boolean, onChange: (Boolean) -> Unit) = Setti
 private fun appearanceTiles(settings: com.frontr.app.data.settings.Settings, viewModel: SettingsViewModel) = listOf(
     SettingsSwitchTile(
         id = "black", name = "Pure black", title = "Pure black", icon = SettingsIcons.Night,
-        summary = "Deeper blacks in dark mode. Easier on the battery with OLED screens.",
+        summary = "Deeper blacks at night",
         checked = settings.pureBlack, enabled = settings.themeMode != ThemeMode.LIGHT,
         onChange = viewModel::setPureBlack
     ),
     SettingsSwitchTile(
         id = "glass", name = "Glass effects", title = "Glass effects", icon = SettingsIcons.AutoAwesome,
-        summary = "Zones and floating buttons in liquid glass, over a soft light in your wallpaper's colours.",
+        summary = "Liquid glass over your wallpaper's colours",
         checked = settings.glass, onChange = viewModel::setGlass
     ),
     SettingsSwitchTile(
         id = "counts", name = "Counts", title = "Show counts", icon = FrontrIcons.Heart,
-        summary = "Comments and votes under each post.",
+        summary = "Comments and votes under each post",
         checked = settings.showCounts, onChange = viewModel::setShowCounts
     ),
     SettingsSwitchTile(
         id = "compact", name = "Compact posts", title = "Compact posts", icon = SettingsIcons.GridView,
-        summary = "Tighter spacing, smaller avatars and shorter pictures. More posts on screen.",
+        summary = "More posts on screen",
         checked = settings.compactPosts, onChange = viewModel::setCompactPosts
     ),
     SettingsSwitchTile(
         id = "square", name = "Square avatars", title = "Square avatars", icon = FrontrIcons.Person,
-        summary = "Rounded squares instead of circles.",
+        summary = "Rounded squares instead of circles",
         checked = settings.squareAvatars, onChange = viewModel::setSquareAvatars
     )
 )
@@ -373,18 +373,17 @@ fun SettingsScreen(
         MEDIA to listOf(
             SettingsSwitchTile(
                 id = "mediaWifi", name = "Media on Wi-Fi", title = "Media on Wi-Fi only", icon = SettingsIcons.Wifi,
-                summary = "On mobile data, pictures and videos wait for a tap. Avatars still load.",
+                summary = "On mobile data, media waits for a tap",
                 checked = settings.mediaOnWifiOnly, onChange = viewModel::setMediaOnWifiOnly
             ),
             SettingsSwitchTile(
                 id = "autoplay", name = "Autoplay", title = "Play videos automatically", icon = FrontrIcons.Play,
-                summary = "Videos and GIFs play silently in the list as you scroll, and start " +
-                    "when opened. Never on mobile data while Wi-Fi only is on.",
+                summary = "Silently, as you scroll",
                 checked = settings.autoplayVideos, onChange = viewModel::setAutoplayVideos
             ),
             SettingsSwitchTile(
                 id = "muted", name = "Start muted", title = "Start videos muted", icon = FrontrIcons.VolumeOff,
-                summary = "Sound stays off until you tap the speaker.",
+                summary = "Sound off until you tap the speaker",
                 checked = settings.startMuted, onChange = viewModel::setStartMuted
             )
         ),
@@ -394,7 +393,7 @@ fun SettingsScreen(
         BACKGROUND to listOf(
             SettingsSwitchTile(
                 id = "sync", name = "New posts", title = "Check for new posts", icon = FrontrIcons.Refresh,
-                summary = "Keeps Home up to date and saves new posts, even when the app is closed.",
+                summary = "Even when the app is closed",
                 checked = settings.backgroundSync,
                 onChange = { enabled ->
                     viewModel.setBackgroundSync(enabled)
@@ -405,17 +404,17 @@ fun SettingsScreen(
             ),
             SettingsSwitchTile(
                 id = "syncWifi", name = "Wi-Fi only", title = "Wi-Fi only", icon = SettingsIcons.Wifi,
-                summary = "Uses no mobile data for background checks.",
+                // Dimmed with Check for new posts off: the same line as the notify and frequency tiles.
+                summary = if (!settings.backgroundSync) "Needs Check for new posts" else "No mobile data for background checks",
                 checked = settings.syncOnWifiOnly, enabled = settings.backgroundSync,
                 onChange = viewModel::setWifiOnly
             ),
             SettingsSwitchTile(
                 id = "notify", name = "Notify", title = "Notify about new posts", icon = FrontrIcons.Bell,
                 summary = when {
-                    !settings.backgroundSync -> "Needs \"Check for new posts\"."
-                    settings.notifyNewPosts && !notificationsAllowed ->
-                        "Blocked in Android settings. Tap to allow."
-                    else -> "A notification for each new post Home would show, grouped, one sound per check."
+                    !settings.backgroundSync -> "Needs Check for new posts"
+                    settings.notifyNewPosts && !notificationsAllowed -> "Blocked by Android"
+                    else -> "Grouped, one sound per check"
                 },
                 // Shown off while Android blocks it, so a tap then means
                 // "make it work" and leads to the permission or Android's page.
@@ -430,7 +429,7 @@ fun SettingsScreen(
                 summary = when {
                     !present -> "Store is not installed"
                     !own -> "Store updates this app"
-                    else -> "Turn off to let Store update Frontr."
+                    else -> "Off lets Store update Frontr"
                 },
                 checked = !present || own, enabled = present,
                 onChange = { on ->
@@ -453,7 +452,7 @@ fun SettingsScreen(
             SettingsActionTile(
                 id = "textSize", name = "Text size", title = "Text size", icon = SettingsIcons.FormatSize,
                 value = textScaleLabel(settings.textScale),
-                summary = textScaleLabel(settings.textScale) + ", on top of Android's font size",
+                summary = textScaleLabel(settings.textScale),
                 onClick = { dialog = OpenDialog.TEXT_SIZE }
             )
         ),
@@ -479,12 +478,7 @@ fun SettingsScreen(
             SettingsActionTile(
                 id = "redditLinks", name = "Reddit links", title = "Open Reddit links in Frontr", icon = SettingsIcons.Link,
                 value = if (redditLinksOn) "On" else "Off",
-                summary = if (redditLinksOn) {
-                    "On. reddit.com links open here."
-                } else {
-                    "Off. Turn on \"Open supported links\" and add the reddit.com " +
-                        "links. Sharing a link to Frontr works either way."
-                },
+                summary = if (redditLinksOn) "reddit.com links open here" else "Turn on Open supported links",
                 onClick = { openLinkSettings(context) }
             ),
             // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#SettingsScreen
@@ -500,9 +494,9 @@ fun SettingsScreen(
                 id = "frequency", name = "Frequency", title = "Frequency", icon = SettingsIcons.Timer,
                 value = intervalLabel(settings.syncIntervalMinutes),
                 summary = if (settings.backgroundSync) {
-                    "Checks run " + intervalLabel(settings.syncIntervalMinutes).replaceFirstChar { it.lowercase() } + "."
+                    "Checks run " + intervalLabel(settings.syncIntervalMinutes).replaceFirstChar { it.lowercase() }
                 } else {
-                    "Needs \"Check for new posts\"."
+                    "Needs Check for new posts"
                 },
                 // Depends on the switch above: a tap then only explains.
                 onClick = if (settings.backgroundSync) ({ dialog = OpenDialog.FREQUENCY }) else ({ tileId = "frequency" })
@@ -512,42 +506,42 @@ fun SettingsScreen(
             SettingsActionTile(
                 id = "keep", name = "Keep posts", title = "Keep posts", icon = SettingsIcons.Timer,
                 value = keepLabel(settings.keepPostsDays),
-                summary = keepLabel(settings.keepPostsDays) + ". Saved media follows the same limit.",
+                summary = keepLabel(settings.keepPostsDays),
                 onClick = { dialog = OpenDialog.KEEP }
             ),
             SettingsActionTile(
                 id = "savedPosts", name = "Saved posts", title = "Saved posts", icon = FrontrIcons.Delete,
-                value = storageSize ?: measuring, summary = storageSize?.let { "$it. Tap to delete." } ?: measuring,
+                value = storageSize ?: measuring, summary = storageSize ?: measuring,
                 onClick = { dialog = OpenDialog.CLEAR }
             ),
             SettingsActionTile(
                 id = "savedMedia", name = "Saved media", title = "Saved media", icon = FrontrIcons.Download,
-                value = mediaSize ?: measuring, summary = mediaSize?.let { "$it. Tap to browse and delete." } ?: measuring,
+                value = mediaSize ?: measuring, summary = mediaSize ?: measuring,
                 onClick = onOpenSavedMedia
             ),
             SettingsActionTile(
                 id = "cachedImages", name = "Cached images", title = "Cached images", icon = FrontrIcons.Delete,
-                value = imageCacheSize ?: measuring, summary = imageCacheSize?.let { "$it. Tap to delete." } ?: measuring,
+                value = imageCacheSize ?: measuring, summary = imageCacheSize ?: measuring,
                 onClick = viewModel::clearImageCache
             )
         ),
         SUBREDDITS to listOf(
             SettingsActionTile(
                 id = "export", name = "Export", title = "Export subreddits", icon = SettingsIcons.Upload,
-                value = "To a file", summary = "Save the subreddits you follow, and their folders, to a file.",
+                value = "To a file", summary = "Subreddits and folders, to a file",
                 onClick = { exporter.launch("frontr-subreddits.json") }
             ),
             SettingsActionTile(
                 id = "import", name = "Import", title = "Import subreddits", icon = FrontrIcons.Download,
                 value = "From a file",
-                summary = "From a Frontr export, or a text file of subreddit names or reddit.com links.",
+                summary = "A Frontr export, names or reddit.com links",
                 onClick = { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
             )
         ),
         SUPPORT to listOf(
             SettingsActionTile(
                 id = "log", name = "Activity log", title = "Activity log", icon = SettingsIcons.Code,
-                value = "Open", summary = "What Frontr did lately, to report a problem.",
+                value = "Open", summary = "What Frontr did lately",
                 onClick = onOpenDebugLog
             )
         ),
@@ -567,7 +561,7 @@ fun SettingsScreen(
             ),
             SettingsActionTile(
                 id = "version", name = "Frontr", title = "Frontr ${BuildConfig.VERSION_NAME}", icon = FrontrIcons.Info,
-                value = BuildConfig.VERSION_NAME, summary = "Read public Reddit communities with no account, no tracking and no ads."
+                value = BuildConfig.VERSION_NAME, summary = "No account, no tracking, no ads"
             ),
             SettingsActionTile(
                 id = "source", name = "Source code", title = "Source code", icon = SettingsIcons.Code,
@@ -576,7 +570,7 @@ fun SettingsScreen(
             ),
             SettingsActionTile(
                 id = "thanks", name = "Thanks", title = "Thanks", icon = FrontrIcons.Heart,
-                value = "Reddit", summary = "To the communities that make Reddit worth reading."
+                value = "Reddit", summary = "To the communities that make Reddit worth reading"
             )
         )
     )
@@ -718,9 +712,6 @@ fun SettingsScreen(
             // Drops touches while another app's window covers the dialog, as ZoneDialog's WebViewBlockActivity port.
             refuseObscuredTaps = true,
             title = { Text("Clear saved posts?") },
-            text = {
-                Text("Posts saved on this phone will be deleted. They load again the next time you open a subreddit.")
-            },
             confirmButton = {
                 BoldButton(filled = true, onClick = {
                     viewModel.clearSavedPosts()

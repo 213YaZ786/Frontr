@@ -160,9 +160,10 @@ fun PostDetailScreen(
                         Text(
                             // The server's own reason when it gave one, a deletion or
                             // a suspension, rather than a guess.
+                            // The headline, then its one line under it.
                             (error as? AppError.PostUnavailable)
-                                ?.present()?.let { "${it.headline}. ${it.explanation}" }
-                                ?: "This post can't be shown. It may have been deleted, and it is not saved on this phone.",
+                                ?.present()?.let { "${it.headline}\n${it.explanation}" }
+                                ?: "This post can't be shown\nNot saved on this phone",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
