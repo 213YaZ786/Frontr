@@ -58,7 +58,28 @@ class FoldersScreenshotTest : ScreenshotBase() {
 
     // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/FoldersRowDraftScreenshotTest.kt#menu
     @Test
-    fun menu() = capture("folders_screen_menu", interact = ::holdTech, window = true) { Page(folders, rows) }
+    fun menu() = capture("folders_screen_menu", interact = ::holdTech) { Page(folders, rows) }
+
+    // The last folder held once the list is scrolled to its end: no room under it, the actions go above it.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/FoldersScreenshotTest.kt#scrolledToEnd
+    @Test
+    fun menuLow() = capture("folders_screen_menu_low", interact = ::holdLast) { Page(manyFolders, rows) }
+
+    // The menu at 200 % text and on a 360 dp phone.
+    @Test
+    fun menuEdge() = captureEdge("folders_screen_menu", interact = ::holdTech) { Page(folders, rows) }
+
+    private val manyFolders = listOf("Main", "Tech") + (1..12).map { "Folder $it" } + longName
+
+    private fun holdLast() {
+        settle()
+        compose.onNode(hasScrollAction()).performScrollToIndex(manyFolders.size)
+        compose.mainClock.advanceTimeBy(2000)
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("$longName, closed").performTouchInput { longClick() }
+        repeat(30) { compose.mainClock.advanceTimeByFrame() }
+        compose.waitForIdle()
+    }
 
     // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/FoldersRowDraftScreenshotTest.kt#openEdge
     @Test

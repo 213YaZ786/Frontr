@@ -8,6 +8,17 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.draggable2D
 import androidx.compose.foundation.gestures.rememberDraggable2DState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ShapeDefaults
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
@@ -64,7 +75,16 @@ fun MovableAction(
     onClick: () -> Unit,
     moveLabel: String = "Move to the other side",
     /** Where it starts while the user never moved it (a snap fraction, see [getSnapFraction]); a saved place wins. */
-    startFraction: Float = BOTTOM_RIGHT
+    startFraction: Float = BOTTOM_RIGHT,
+    /**
+     * The medium extended FAB in glass (icon, then [label] in titleLarge) instead of the round 48 dp action; the snap
+     * places then use its measured size.
+     * https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/FloatingActionButton.kt#MediumExtendedFloatingActionButton
+     * not ported: ExtendedFloatingActionButton's elevation, ripple and expand animation (the pane draws the glass and the press)
+     */
+    extended: Boolean = false,
+    /** The button's measured height in pixels, so a list can leave room under its last row. */
+    onHeight: (Int) -> Unit = {}
 ) {
     val density = LocalDensity.current
     val haptics = rememberHaptics()
@@ -74,7 +94,9 @@ fun MovableAction(
     val offsetPosition = remember { mutableStateOf(Offset.Zero) }
     var lifted by remember { mutableStateOf(false) }
     var gliding by remember { mutableStateOf<Job?>(null) }
-    val size = with(density) { TopActionSize.roundToPx() }.let { IntSize(it, it) }
+    // The extended button's own size, measured once drawn; until then, and for the round action, TopActionSize.
+    var measured by remember { mutableStateOf(IntSize.Zero) }
+    val size = if (extended && measured != IntSize.Zero) measured else with(density) { TopActionSize.roundToPx() }.let { IntSize(it, it) }
     val margin = with(density) { 16.dp.roundToPx() }
     val top = WindowInsets.statusBars.getTop(density)
     val bottom = WindowInsets.navigationBars.getBottom(density)
@@ -89,7 +111,7 @@ fun MovableAction(
     val maxPx = Offset(movementBounds.right.toFloat(), movementBounds.bottom.toFloat())
 
     // At rest the place follows the saved fraction and the window; never while a finger or a glide holds it.
-    LaunchedEffect(container, movementBounds, snapFraction) {
+    LaunchedEffect(container, movementBounds, snapFraction, size) {
         if (container == IntSize.Zero || lifted) return@LaunchedEffect
         val at = applySnapFraction(IntRect(IntOffset.Zero, size), movementBounds, snapFraction ?: startFraction)
         offsetPosition.value = Offset(at.left.toFloat(), at.top.toFloat())
@@ -135,7 +157,11 @@ fun MovableAction(
                         scaleX = lift
                         scaleY = lift
                     }
-                    .shadow(if (lifted) 10.dp else 0.dp, CircleShape)
+                    .shadow(if (lifted) 10.dp else 0.dp, if (extended) ShapeDefaults.ExtraLarge else CircleShape)
+                    .onSizeChanged {
+                        if (extended) measured = it
+                        onHeight(it.height)
+                    }
                     .semantics(mergeDescendants = true) {
                         customActions = listOf(
                             CustomAccessibilityAction(moveLabel) {
@@ -147,8 +173,33 @@ fun MovableAction(
                         )
                     }
             ) {
-                FloatingAction(icon = icon, label = label, onClick = onClick)
+                if (extended) {
+                    ExtendedAction(icon = icon, label = label, onClick = onClick)
+                } else {
+                    FloatingAction(icon = icon, label = label, onClick = onClick)
+                }
             }
+        }
+    }
+}
+
+/**
+ * Medium extended FAB in glass. ExtendedFabMediumTokens: ContainerHeight 80, IconSize 28, Leading and TrailingSpace 26,
+ * IconLabelSpace 12, LabelText TitleLarge, ContainerShape CornerLargeIncreased (internal in Material 3 1.5.0: the
+ * suite's ExtraLarge pane shape instead).
+ * https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/ExtendedFabMediumTokens.kt#ExtendedFabMediumTokens
+ * https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/FloatingActionButton.kt#MediumExtendedFloatingActionButton
+ */
+@Composable
+private fun ExtendedAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+    FloatingPane(shape = ShapeDefaults.ExtraLarge, onClick = onClick) {
+        Row(
+            Modifier.heightIn(min = 80.dp).padding(start = 26.dp, end = 26.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(12.dp))
+            Text(label, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
         }
     }
 }
