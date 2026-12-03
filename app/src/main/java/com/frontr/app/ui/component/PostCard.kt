@@ -27,6 +27,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.fadeIn
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -87,6 +94,9 @@ fun PostCard(
     val tap = rememberHaptics()
     // A tap opens the post, a long press the suite's long press menu, see PostActions.
     val actions = rememberPostActions(post, onDownload)
+    // A spoiler's Show, for as long as the screen lives (rememberSaveable by the post's id, so a list that scrolls it
+    // away keeps it), never across launches. Held here so the long press's copy of the card shows what the card shows.
+    var override by rememberSaveable(post.id) { mutableStateOf(false) }
     // Ported from https://github.com/213YaZ786/LinkedOut/blob/main/app/src/main/java/com/linkedout/app/ui/component/PostCard.kt#PostCard
     // (local checkout, commit 6f8bbce and after) and MTGA's PostCard: the zone is drawn twice, itself as SMS's
     // ThreadScreen.kt draws its bubble: in place, and again as the held copy without click handlers. [outer] places
@@ -148,16 +158,27 @@ fun PostCard(
                 Text(rememberMarkedText(title, marks), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             }
 
-            if (body.isNotBlank()) {
-                Text(rememberMarkedText(body, marks), style = MaterialTheme.typography.bodyLarge)
-            }
+            // A spoiler keeps its title; its body, media and link card wait under ContentHider's pane until Show. Hidden,
+            // none of them is composed, so Coil and the player request nothing.
+            ContentHider(
+                // One blur, "Spoiler", when there is something under the title to hide.
+                modui = if (post.spoiler && (body.isNotBlank() || post.media.isNotEmpty() || post.card != null)) ModerationUI(listOf("Spoiler")) else null,
+                override = override,
+                setOverride = { override = it },
+                testID = "spoiler_${post.id}",
+                childContainerStyle = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)
+            ) {
+                if (body.isNotBlank()) {
+                    Text(rememberMarkedText(body, marks), style = MaterialTheme.typography.bodyLarge)
+                }
 
-            if (post.media.isNotEmpty()) {
-                MediaBlock(post = post, onDownload = onDownload, onOpen = onOpenMedia)
-            }
+                if (post.media.isNotEmpty()) {
+                    MediaBlock(post = post, onDownload = onDownload, onOpen = onOpenMedia)
+                }
 
-            post.card?.let { card ->
-                LinkCardBlock(card = card, onClick = { card.url?.let(onOpenLink) })
+                post.card?.let { card ->
+                    LinkCardBlock(card = card, onClick = { card.url?.let(onOpenLink) })
+                }
             }
 
             post.quoted?.let { quote ->
@@ -186,6 +207,91 @@ fun PostCard(
         // The copy plays no film of its own: the inline player stays in the card below it.
         PostActionsOverlay(actions) {
             CompositionLocalProvider(LocalInlinePlaying provides null) { zone(Modifier.fillMaxWidth(), Modifier, true) }
+        }
+    }
+}
+
+// Ported from https://github.com/bluesky-social/social-app/blob/main/src/components/moderation/ContentHider.tsx#ContentHider
+// ContentHider draws its children as they are when modui has no blur, else ContentHiderActive: a Button naming the
+// blur with Show, the children only once overridden, faded in (Animated.View entering FadeIn). Frontr's one blur is
+// Reddit's spoiler mark. The override is the caller's (PostCard and PostBody keep it per post id with rememberSaveable,
+// so the long press's copy of a card shows what the card shows), and the children of an active hider are composed only
+// once overridden, so nothing of them is requested before.
+// The pane is drawn as https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/component/EmptyZone.kt#EmptyZone
+// draws its centred column (a title in the theme's colour over the kit's BoldButton), on the held media's ground of
+// MediaBlock (surfaceContainerHigh, clipped, the whole pane a tap).
+// not ported: EmptyZone's icon, its message and its widthIn (the pane is the card's width), PostCard.kt#MediaBlock
+// itself (only its held pane's ground and tap are taken)
+// not ported: ignoreMute and isJustAMute (muted words fold a post in FoldedPost), useLabelInfo, useGlobalLabelStrings,
+// ADULT_CONTENT_LABELS and the label definitions behind labelName (one blur, named by modui), ModerationDetailsDialog,
+// its control and the "Learn more" Button (no labeler to explain), gtMobile's wider padding (the card sets the width),
+// the Hide toggle once shown (the pane gives way to the content). noOverride is kept and never set: what Reddit marks
+// NSFW never reaches a card (FeedRepository.leaveOutSensitive).
+/** What a hider is told, as Bluesky's ModerationUI: the names of its blurs (Reddit's "Spoiler"), and noOverride. */
+internal class ModerationUI(val blurs: List<String>, val noOverride: Boolean = false)
+
+@Composable
+internal fun ContentHider(
+    modui: ModerationUI?,
+    override: Boolean,
+    setOverride: (Boolean) -> Unit,
+    testID: String? = null,
+    style: Modifier = Modifier,
+    childContainerStyle: Arrangement.Vertical = Arrangement.spacedBy(8.dp),
+    children: @Composable () -> Unit
+) {
+    val blur = modui?.blurs?.firstOrNull()
+    if (blur == null) {
+        children()
+        return
+    }
+    ContentHiderActive(testID, modui, style, childContainerStyle, override, setOverride, children)
+}
+
+@Composable
+private fun ContentHiderActive(
+    testID: String?,
+    modui: ModerationUI,
+    style: Modifier,
+    childContainerStyle: Arrangement.Vertical,
+    override: Boolean,
+    setOverride: (Boolean) -> Unit,
+    children: @Composable () -> Unit
+) {
+    val t = MaterialTheme.colorScheme
+    val labelName = modui.blurs.first()
+    val onPress = { if (!modui.noOverride) setOverride(!override) }
+    if (override) {
+        // Animated.View entering FadeIn, on the theme's expressive effects spring as FeedScreen's footer.
+        val entering = remember { MutableTransitionState(false).apply { targetState = true } }
+        AnimatedVisibility(visibleState = entering, enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()), modifier = style) {
+            Column(verticalArrangement = childContainerStyle) { children() }
+        }
+        return
+    }
+    // The whole pane is the Button, as Bluesky's, centred; its Show is the kit's BoldButton. Nothing under it is drawn.
+    Column(
+        modifier = style
+            .then(if (testID != null) Modifier.testTag(testID) else Modifier)
+            .fillMaxWidth()
+            .clip(ShapeDefaults.Large)
+            .background(t.surfaceContainerHigh)
+            .clickable(onClickLabel = "Show ${labelName.lowercase()}", role = Role.Button, onClick = onPress)
+            .padding(horizontal = 16.dp, vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            labelName,
+            style = MaterialTheme.typography.titleMedium,
+            color = t.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.clearAndSetSemantics { contentDescription = "$labelName, hidden" }
+        )
+        if (!modui.noOverride) {
+            BoldButton(onClick = onPress, modifier = Modifier.semantics { contentDescription = "Show ${labelName.lowercase()}" }) {
+                Text("Show", modifier = Modifier.clearAndSetSemantics { })
+            }
         }
     }
 }

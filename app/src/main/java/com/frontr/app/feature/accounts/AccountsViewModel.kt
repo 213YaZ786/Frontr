@@ -30,7 +30,9 @@ data class AccountRow(
     val folder: String = FollowedAccount.MAIN,
     val sort: FeedSort = FeedSort.BEST,
     /** Popular only: the country chosen, null for the phone's. */
-    val country: String? = null
+    val country: String? = null,
+    /** Its page data marks it sensitive: none of its posts is shown, its row says so. */
+    val sensitive: Boolean = false
 )
 
 /**
@@ -44,7 +46,7 @@ class AccountsViewModel(
     private val settings: SettingsStore
 ) : ViewModel() {
 
-    private data class Summary(val name: String?, val avatarUrl: String?, val lastPostMillis: Long?)
+    private data class Summary(val name: String?, val avatarUrl: String?, val lastPostMillis: Long?, val sensitive: Boolean = false)
 
     private val summaries = MutableStateFlow<Map<String, Summary>>(emptyMap())
 
@@ -59,7 +61,8 @@ class AccountsViewModel(
                 lastPostMillis = summary?.lastPostMillis,
                 folder = account.folder,
                 sort = account.sort,
-                country = account.country
+                country = account.country,
+                sensitive = summary?.sensitive == true
             )
         }.sortedBy { (it.name ?: it.handle).lowercase() }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -80,17 +83,24 @@ class AccountsViewModel(
                     avatarUrl = feed?.avatarUrl,
                     lastPostMillis = feed?.posts
                         ?.maxOfOrNull { it.publishedAtMillis }
-                        ?.takeIf { it > 0L }
+                        ?.takeIf { it > 0L },
+                    sensitive = feed?.sensitive == true
                 )
             }
         }
     }
 
+    // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/data/repository/FeedRepository.kt#spelling
+    // (what a sub's stored feed learned, read from the cache by its handle: there its spelling, here its mark).
+    /** Whether a sub not followed was read before and its page data marked it sensitive: the search does not offer it. */
+    suspend fun markedSensitive(handle: String): Boolean = cache.read(handle)?.sensitive == true
+
     fun isFollowed(handle: String): Boolean =
         store.accounts.value.any { it.handle.equals(handle, ignoreCase = true) }
 
     fun follow(handle: String, sort: FeedSort, country: String?) {
-        store.add(handle, sort, country)
+        // A community known as sensitive is never followed, even by a stray call.
+        viewModelScope.launch { if (!markedSensitive(handle)) store.add(handle, sort, country) }
     }
 
     /**

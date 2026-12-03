@@ -47,6 +47,14 @@ class RedditParserFuzzTest {
         nextPage,
         // A user's page: the header and the first comment of the saved page (user_page.html), then its post and partial.
         RedditParserTest::class.java.getResource("/reddit/user_page.html")!!.readText().let { it.substring(0, it.indexOf("</shreddit-profile-comment>") + 27) + it.substring(it.indexOf("<shreddit-post ")) },
+        // Reddit's marks (requests.md point 60): a community's isNsfw, a post's bare nsfw and spoiler attributes on a
+        // multi-line tag, a comment's inline spoiler, so the walk of bare attributes and the spoiler runs are mutated too.
+        "<reddit-page-data data=\"{&quot;subreddit&quot;:{&quot;id&quot;:&quot;t5_1&quot;,&quot;isNsfw&quot;:true}}\"></reddit-page-data>\n" +
+            "<shreddit-post permalink=\"/r/Examples/comments/ggg777/a/\" id=\"t3_ggg777\"\n     spoiler nsfw\n" +
+            "  post-title=\"A title\" post-type=\"text\" subreddit-name=\"Examples\" author=\"someone\" is-embeddable>\n</shreddit-post>\n" +
+            "<shreddit-comment author=\"alpha\" depth=\"0\" permalink=\"/r/Examples/comments/ggg777/comment/s1/\" score=\"3\">\n" +
+            "<div id=\"t1_s1-comment-rtjson-content\" slot=\"comment\"><div><p>Before <shreddit-spoiler\n    >hidden</shreddit-spoiler\n  > after</p></div></div>\n" +
+            "</shreddit-comment>",
     )
 
     /** The line a "more comments" answer is read for, as RedditParserTest takes it from the post page. */
@@ -188,6 +196,8 @@ class RedditParserFuzzTest {
         assertEquals(2, RedditParser.comments(seeds[3], "examples", moreAt).size)
         assertNotNull(RedditParser.nextPage(seeds[4]))
         assertEquals(2, RedditParser.feed(seeds[5], "user-spez", nowMillis = 1_000).posts.size)
+        assertTrue(RedditParser.posts(seeds[6]).single().let { it.sensitive && it.spoiler })
+        assertEquals(1, (RedditParser.comments(seeds[6], "examples").single() as CommentLine.Reply).post.spoilerRuns.size)
         // The first run loads the classes and compiles the patterns: not counted against an input.
         seeds.forEach { parse(it) }
 

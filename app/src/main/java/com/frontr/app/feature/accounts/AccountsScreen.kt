@@ -64,6 +64,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -148,6 +149,8 @@ fun AccountsScreen(
     val trimmed = if ('/' in query) candidate.orEmpty() else query.trim().removePrefix("@")
     val alreadyFollowed = candidate != null &&
         rows.any { it.handle.equals(candidate, ignoreCase = true) }
+    // A sub read before whose page data marked it sensitive is not offered (FeedCache keeps the mark).
+    val candidateSensitive by produceState(false, candidate) { value = candidate != null && viewModel.markedSensitive(candidate) }
     val inFolder = if (folder == null) rows else rows.filter { it.folder == folder }
     val visible = if (trimmed.isEmpty()) {
         inFolder
@@ -348,7 +351,12 @@ fun AccountsScreen(
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp)
                 )
             }
-            if (candidate != null && !alreadyFollowed) {
+            if (candidate != null && !alreadyFollowed && candidateSensitive) {
+                // Read before and marked sensitive by its page data: never offered to follow.
+                item(key = "sensitive") {
+                    Hint("This community is marked sensitive")
+                }
+            } else if (candidate != null && !alreadyFollowed) {
                 item(key = "candidate") {
                     // Chosen before following, so the first fetch is already
                     // in the right order; changed later on the sub's pill.
@@ -442,7 +450,8 @@ private fun AccountCard(
                         modifier = Modifier.weight(1f).padding(end = 8.dp)
                     )
                     Text(
-                        row.lastPostMillis?.let(::relativeTime) ?: "Not read yet",
+                        // Its page data marks it sensitive: none of its posts is shown, the row says why.
+                        if (row.sensitive) "Marked sensitive" else row.lastPostMillis?.let(::relativeTime) ?: "Not read yet",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

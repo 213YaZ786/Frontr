@@ -26,7 +26,9 @@ data class PostDetailUiState(
     val thread: ThreadState = ThreadState.Loading,
     /** Cursors of the "more comments" lines being loaded, and of those that failed. */
     val loadingMore: Set<String> = emptySet(),
-    val failedMore: Set<String> = emptySet()
+    val failedMore: Set<String> = emptySet(),
+    /** Reddit marks the post, or its community, sensitive: the page says so and shows nothing else. */
+    val sensitive: Boolean = false
 ) {
     /** Neither the phone nor the server could produce the post. */
     val missing: Boolean get() = post == null && !lookingUp && thread !is ThreadState.Loading
@@ -63,7 +65,7 @@ class PostDetailViewModel(
         loadedId = id
         hint = from
         viewModelScope.launch {
-            val known = cache.find(id, from) ?: RecentPosts.get(id)
+            val known = (cache.find(id, from) ?: RecentPosts.get(id))?.takeUnless { it.sensitive }
             _state.value = PostDetailUiState(post = known, lookingUp = false, thread = ThreadState.Loading)
             fetchThread()
         }
@@ -119,6 +121,12 @@ class PostDetailViewModel(
         when (val outcome = repository.loadConversation(id)) {
             is Outcome.Success -> {
                 val conversation = outcome.value
+                // FeedRepository.loadConversation empties a sensitive post's conversation: the copy the phone showed
+                // first (one stored before the mark was read) goes too, and nothing of it is kept for this session.
+                if (conversation.sensitive) {
+                    _state.value = PostDetailUiState(lookingUp = false, thread = ThreadState.Ready(conversation), sensitive = true)
+                    return
+                }
                 RecentPosts.remember(conversation)
                 val known = _state.value.post
                 _state.value = _state.value.copy(

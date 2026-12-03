@@ -26,7 +26,16 @@ data class Post(
     val media: List<MediaItem> = emptyList(),
     val quoted: QuotedPost? = null,
     val card: LinkCard? = null,
-    val stats: PostStats? = null
+    val stats: PostStats? = null,
+    /**
+     * Reddit marks the post NSFW (the bare `nsfw` attribute of its element, or a community marked so): Frontr never
+     * shows it (FeedRepository leaves it out). False by default, so a post stored before the mark was read still decodes.
+     */
+    val sensitive: Boolean = false,
+    /** Reddit marks the post a spoiler: its title shows, its body, media and card wait for a tap (PostCard's ContentHider). */
+    val spoiler: Boolean = false,
+    /** A comment's inline spoilers (`<shreddit-spoiler>`), as character ranges of [text], covered until a tap. */
+    val spoilerRuns: List<TextRange> = emptyList()
 ) {
     /**
      * The same post seen again. The stored post keeps its identity, which
@@ -45,7 +54,10 @@ data class Post(
             media = media.ifEmpty { fresh.media },
             quoted = fresh.quoted ?: quoted,
             card = fresh.card ?: card,
-            stats = stats?.let { old -> fresh.stats?.let(old::mergedWith) ?: old } ?: fresh.stats
+            stats = stats?.let { old -> fresh.stats?.let(old::mergedWith) ?: old } ?: fresh.stats,
+            // A mark Reddit adds later is kept: a post stored before it was marked takes it from the fresh read.
+            sensitive = sensitive || fresh.sensitive,
+            spoiler = spoiler || fresh.spoiler
         )
         return if (merged == this) this else merged
     }
@@ -53,6 +65,26 @@ data class Post(
 
 @Serializable
 enum class PostKind { ORIGINAL, REPOST, REPLY, QUOTE }
+
+// Ported from https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/TextRange.kt#TextRange
+// A run of a text from start up to end excluded, as Compose's TextRange, kept as a plain serializable class: the
+// model is stored as JSON, and TextRange is a value class packed in a Long that kotlinx.serialization does not know.
+// not ported: packWithCheck, packInts and the value class's packed Long (two Ints are kept as they are), reversed,
+// intersects, contains, coerceIn, the TextRange(index) collapsed form, Zero, substring (the parser only builds forward runs)
+@Serializable
+data class TextRange(val start: Int, val end: Int) {
+    /** The minimum offset of the range. */
+    val min: Int get() = minOf(start, end)
+
+    /** The maximum offset of the range. */
+    val max: Int get() = maxOf(start, end)
+
+    /** Returns true if the range is collapsed. */
+    val collapsed: Boolean get() = start == end
+
+    /** Returns the length of the range. */
+    val length: Int get() = max - min
+}
 
 @Serializable
 enum class MediaType { PHOTO, VIDEO, GIF }
@@ -120,7 +152,15 @@ data class Feed(
     val bannerUrl: String? = null,
     /** For example "Joined March 2023". */
     val joined: String? = null,
-    val stats: ProfileStats? = null
+    val stats: ProfileStats? = null,
+    /** The community's page data says isNsfw: Frontr shows none of it and it cannot be followed. */
+    val sensitive: Boolean = false,
+    /**
+     * Ids of posts this read found marked sensitive and left out (FeedRepository): FeedCache.append drops a copy
+     * stored before the mark was read. Never written to disk.
+     */
+    @kotlinx.serialization.Transient
+    val leftOut: Set<String> = emptySet()
 )
 
 /** The numbers on a profile card. Any may be missing. */
@@ -146,7 +186,9 @@ data class Conversation(
     val main: Post?,
     val continuation: List<Post>,
     val comments: List<CommentLine>,
-    val host: String
+    val host: String,
+    /** The post or its community is marked NSFW: FeedRepository empties the conversation and the page says so alone. */
+    val sensitive: Boolean = false
 )
 
 /** One line of a post's comment tree. */

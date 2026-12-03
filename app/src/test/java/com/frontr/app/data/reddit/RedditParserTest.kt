@@ -337,6 +337,110 @@ class RedditParserTest {
         assertEquals("a > b", post.text)
     }
 
+    // Reduced shapes of Reddit's marks as its logged out pages write them (requests.md point 60), neutral words only:
+    // the bare `nsfw` and `spoiler` attributes of a post's element, on their own line of a multi-line tag or last
+    // before its >, the community's isNsfw in its page data, a comment's inline `<shreddit-spoiler>`.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/data/reddit/RedditParser.kt#RedditParser
+    private fun marked(id: String, marks: String, title: String = "A plain title", last: Boolean = false): String {
+        val head = "<shreddit-post permalink=\"/r/Examples/comments/$id/a/\" id=\"t3_$id\"\n" +
+            "  class=\"block relative\"\n"
+        val tail = "  post-title=\"$title\" post-type=\"text\" subreddit-name=\"Examples\"\n" +
+            "  subreddit-prefixed-name=\"r/Examples\" author=\"someone\""
+        return if (last) "$head$tail $marks>\n</shreddit-post>" else "$head     $marks\n$tail>\n</shreddit-post>"
+    }
+
+    @Test
+    fun `a post's bare nsfw and spoiler attributes are its marks, in the middle of the tag or last`() {
+        val nsfw = RedditParser.posts(marked("m1", "nsfw")).single()
+        assertTrue(nsfw.sensitive)
+        assertTrue(!nsfw.spoiler)
+        val spoiler = RedditParser.posts(marked("m2", "spoiler", last = true)).single()
+        assertTrue(spoiler.spoiler)
+        assertTrue(!spoiler.sensitive)
+        val both = RedditParser.posts(marked("m3", "spoiler nsfw")).single()
+        assertTrue(both.sensitive && both.spoiler)
+        val bothLast = RedditParser.posts(marked("m4", "nsfw\n  spoiler", last = true)).single()
+        assertTrue(bothLast.sensitive && bothLast.spoiler)
+        val neither = RedditParser.posts(marked("m5", "is-desktop-viewport")).single()
+        assertTrue(!neither.sensitive && !neither.spoiler)
+    }
+
+    @Test
+    fun `a title that says nsfw or spoiler marks nothing`() {
+        val post = RedditParser.posts(marked("m6", "is-embeddable", title = "nsfw spoiler is only words here")).single()
+        assertEquals("nsfw spoiler is only words here", post.text)
+        assertTrue(!post.sensitive && !post.spoiler)
+        // Nor an attribute whose name only holds the word, as Reddit's is-post-nsfw on another element.
+        val other = RedditParser.posts(marked("m7", "is-post-nsfw data-spoiler=\"x\"")).single()
+        assertTrue(!other.sensitive && !other.spoiler)
+        // An explicit false is no mark.
+        assertTrue(!RedditParser.posts(marked("m8", "nsfw=\"false\"")).single().sensitive)
+    }
+
+    // The walk of bare attributes reads each character once (\G): a flood of bare names, of marks in quoted values,
+    // with or without the tag's end, as the ReDoS cases above.
+    // https://owasp.org/www-community/attacks/Regular_expression_Denial_of_Service_-_ReDoS
+    @Test
+    fun `a flood of bare attributes and of marks inside values is read in no time`() {
+        val started = System.nanoTime()
+        // 2,000 names: far more than any tag of Reddit's holds. tags()' own attribute loop recurses once per attribute in
+        // java.util.regex, so a tag of a hundred thousand attributes overflows the stack (caught by RedditApi.readPage).
+        val bare = "<shreddit-post id=\"t3_aaa111\" subreddit-name=\"x\"" + " nsfw spoiler".repeat(1_000) + "></shreddit-post>"
+        assertTrue(RedditParser.posts(bare).single().let { it.sensitive && it.spoiler })
+        val quoted = "<shreddit-post id=\"t3_aaa111\" subreddit-name=\"x\" post-title=\"" + "nsfw ".repeat(100_000) + "\"></shreddit-post>"
+        assertTrue(RedditParser.posts(quoted).single().let { !it.sensitive && !it.spoiler })
+        assertTrue(RedditParser.posts("<shreddit-post" + " nsfw a=\"b spoiler\"".repeat(60)).isEmpty())
+        val spoilers = "<div id=\"t1_s1-comment-rtjson-content\">" + "<shreddit-spoiler>x".repeat(50_000) + "</div>"
+        RedditParser.comments("<shreddit-comment permalink=\"/r/x/comments/a/comment/s1/\">$spoilers</shreddit-comment>", "x")
+        assertTrue("took ${(System.nanoTime() - started) / 1_000_000} ms", System.nanoTime() - started < 2_000_000_000L)
+    }
+
+    @Test
+    fun `the listing without marks reads as before`() {
+        assertTrue(RedditParser.posts(LISTING).none { it.sensitive || it.spoiler })
+    }
+
+    @Test
+    fun `a community's page data isNsfw marks it and every post of its page`() {
+        fun page(value: String) = "<reddit-page-data data=\"{&quot;subreddit&quot;:{&quot;id&quot;:&quot;t5_1&quot;," +
+            "&quot;isQuarantined&quot;:false,&quot;isNsfw&quot;:$value,&quot;name&quot;:&quot;Examples&quot;}}\"></reddit-page-data>\n" +
+            marked("m9", "is-embeddable")
+        val marked = RedditParser.feed(page("true"), "examples", nowMillis = 1_000)
+        assertTrue(marked.sensitive)
+        assertTrue(marked.posts.single().sensitive)
+        val plain = RedditParser.feed(page("false"), "examples", nowMillis = 1_000)
+        assertTrue(!plain.sensitive)
+        assertTrue(!plain.posts.single().sensitive)
+        // A post page of a community marked sensitive marks the conversation and its post.
+        val conversation = RedditParser.conversation(page("true"))!!
+        assertTrue(conversation.sensitive)
+        assertTrue(conversation.main!!.sensitive)
+        assertTrue(!RedditParser.conversation(page("false"))!!.sensitive)
+        // No page data, no mark.
+        assertTrue(!RedditParser.feed(LISTING, "examples", nowMillis = 1_000).sensitive)
+    }
+
+    @Test
+    fun `a comment's inline spoiler is kept as a run of its text`() {
+        val page = """
+            <shreddit-comment created="2026-09-28T09:30:00.000000+0000" author="alpha" depth="0"
+              permalink="/r/Examples/comments/eee555/comment/s1/" score="3">
+              <div id="t1_s1-comment-rtjson-content" slot="comment"><div>
+                <p>Before <shreddit-spoiler
+                >the hidden part</shreddit-spoiler
+              > and after</p>
+              </div></div>
+            </shreddit-comment>
+        """.trimIndent()
+        val comment = (RedditParser.comments(page, "examples").single() as CommentLine.Reply).post
+        assertEquals("Before the hidden part and after", comment.text)
+        val run = comment.spoilerRuns.single()
+        assertEquals("the hidden part", comment.text.substring(run.start, run.end))
+        // A comment without one has no run.
+        val plain = (RedditParser.conversation(POST_PAGE)!!.comments.first() as CommentLine.Reply).post
+        assertTrue(plain.spoilerRuns.isEmpty())
+    }
+
     // The golden pages are shared with RedditParserFuzzTest.
     companion object {
         val LISTING = """

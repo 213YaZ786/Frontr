@@ -81,7 +81,9 @@ class RedditApi(
                 // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/data/reddit/RedditApi.kt#feed
                 // A user with nothing yet has a page with its header and no item: that is an empty page, not an unreadable one.
                 val emptyUser = RedditLink.userOfKey(sub) != null && RedditParser.profileName(page) != null
-                if (next == null && feed.posts.isEmpty() && !emptyUser) {
+                // A community its page data marks sensitive is read as such even with no post in the page (a gate in
+                // their place): FeedRepository then shows nothing of it, rather than a failure to read it.
+                if (next == null && feed.posts.isEmpty() && !emptyUser && !feed.sensitive) {
                     // What the page was, so a log sent in shows it: a sub page
                     // that changed shape, a check page, a notice.
                     log.record(kind, url, "no posts read", httpStatus = 200, bodyBytes = page.length, detail = RedditParser.describe(page))

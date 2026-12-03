@@ -63,10 +63,12 @@ class FeedCache(
     }
 
     suspend fun write(feed: Feed) = withContext(Dispatchers.IO) {
-        val kept = trim(feed)
-        if (kept !== feed) {
+        // Only what the retention drops is remembered for the session: a post left out as sensitive never comes back.
+        val screened = canonical(feed)
+        val kept = trim(screened)
+        if (kept !== screened) {
             val keptIds = kept.posts.mapTo(HashSet()) { it.id }
-            remember(feed.handle, feed.posts.filterNot { it.id in keptIds })
+            remember(feed.handle, screened.posts.filterNot { it.id in keptIds })
         }
         runCatching {
             fileFor(feed.handle).writeTextAtomically(json.encodeToString(kept))
@@ -87,6 +89,8 @@ class FeedCache(
 
     /** The stored feed plus the posts of this session the disk does not keep. */
     private fun withScrolledBack(feed: Feed): Feed {
+        // A community marked sensitive shows nothing, not even what this session scrolled through before the mark.
+        if (feed.sensitive) return feed
         val extra = scrolledBack[feed.handle.lowercase()].orEmpty()
         if (extra.isEmpty()) return feed
         val known = feed.posts.mapTo(HashSet()) { it.id }
@@ -102,7 +106,14 @@ class FeedCache(
      */
     suspend fun append(page: Feed, isPagedFetch: Boolean = false): Feed = withContext(Dispatchers.IO) {
         val incoming = canonical(page)
-        val existing = read(incoming.handle)
+        // Posts this read found marked sensitive (Feed.leftOut): a copy stored, or kept for the session, before the
+        // mark was read goes now, so a refreshed page replaces it.
+        if (page.leftOut.isNotEmpty()) {
+            scrolledBack.computeIfPresent(incoming.handle.lowercase()) { _, posts -> posts.filterNot { it.id in page.leftOut } }
+        }
+        val existing = read(incoming.handle)?.let { stored ->
+            if (page.leftOut.isEmpty()) stored else stored.copy(posts = stored.posts.filterNot { it.id in page.leftOut })
+        }
         if (existing == null) {
             log.record(
                 kind = RequestLog.Kind.CACHE,
@@ -155,7 +166,10 @@ class FeedCache(
         // Only a sub's first page names its icon: posts from further pages
         // wear the one kept.
         val icon = incoming.avatarUrl ?: existing.avatarUrl
-        val combined = incoming.copy(
+        // canonical() leaves a community marked sensitive bare, so the reader gets what the disk keeps. Only a first
+        // page states the mark; a further page, which has no page data, keeps it.
+        val combined = canonical(incoming.copy(
+            sensitive = incoming.sensitive || (isPagedFetch && existing.sensitive),
             posts = (refreshed + newPosts).sortedWith(PROFILE_ORDER)
                 .map { if (icon != null && it.avatarUrl == null) it.copy(avatarUrl = icon) else it },
             displayName = incoming.displayName.ifBlank { existing.displayName },
@@ -169,7 +183,7 @@ class FeedCache(
                 keepDeeperCursor -> existing.nextCursor
                 else -> incoming.nextCursor ?: existing.nextCursor
             }
-        )
+        ))
         // Everything needed to tell a post that was dropped from a post that
         // was never fetched. A refresh whose page meets nothing already stored
         // has landed clear of the store, which leaves a hole between the two.
@@ -262,9 +276,17 @@ class FeedCache(
         directory.listFiles()?.sumOf { it.length() } ?: 0L
     }
 
-    /** Drops duplicate posts, which would break LazyColumn's key contract. */
+    /**
+     * Drops duplicate posts, which would break LazyColumn's key contract, and what is marked sensitive, which Frontr
+     * never shows (FeedRepository.leaveOutSensitive leaves it out where it enters; this is the store's own guard,
+     * on every read and every write): a post marked so, and every post, picture and page of a community marked so.
+     */
     private fun canonical(feed: Feed): Feed {
-        val posts = feed.posts.distinctBy { it.id }
+        if (feed.sensitive) {
+            val bare = feed.copy(posts = emptyList(), nextCursor = null, avatarUrl = null, bannerUrl = null, bio = null, stats = null)
+            return if (bare == feed) feed else bare
+        }
+        val posts = feed.posts.distinctBy { it.id }.filterNot { it.sensitive }
         return if (posts == feed.posts) feed else feed.copy(posts = posts)
     }
 

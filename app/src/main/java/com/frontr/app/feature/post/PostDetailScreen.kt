@@ -96,6 +96,17 @@ import com.frontr.app.core.model.Post
 import com.frontr.app.core.model.PostStats
 import com.frontr.app.feature.media.MediaViewer
 import com.frontr.app.ui.component.Avatar
+import com.frontr.app.ui.component.ContentHider
+import com.frontr.app.ui.component.EmptyZone
+import com.frontr.app.ui.component.ModerationUI
+import com.frontr.app.core.model.TextRange
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import com.frontr.app.ui.component.ContextLine
 import com.frontr.app.ui.component.LinkCardBlock
 import com.frontr.app.ui.component.MediaBlock
@@ -143,6 +154,9 @@ fun PostDetailScreen(
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize()) {
             when {
+                // Marked sensitive by Reddit: one centred line, as the page's other failed states, and nothing else
+                // (no Try again, no Open on Reddit). FeedRepository.loadConversation kept nothing of the post.
+                state.sensitive -> SensitivePost(Modifier.fillMaxSize())
                 post != null -> PostPage(
                     listState = listState,
                     post = post,
@@ -174,6 +188,16 @@ fun PostDetailScreen(
             }
         }
     }
+}
+
+// Ported from https://github.com/bluesky-social/social-app/blob/main/src/components/moderation/ContentHider.tsx#ContentHider
+// (a blur with noOverride: its label alone, no Show). Drawn on the kit's EmptyZone, as FeedScreen's empty states.
+// not ported: ContentHiderActive's pane and override, labelName, ModerationDetailsDialog and its "Learn more"
+// (nothing to explain or open), ignoreMute and isJustAMute (muted words fold a post in FoldedPost)
+/** What a post Reddit marks sensitive shows when opened by a link: one centred line, nothing else. */
+@Composable
+internal fun SensitivePost(modifier: Modifier = Modifier) {
+    EmptyZone(title = "This post is marked sensitive", message = "", modifier = modifier)
 }
 
 /**
@@ -504,11 +528,45 @@ private fun Comment(
                     }
                 }
                 val linkColor = MaterialTheme.colorScheme.primary
-                val annotated = remember(post.id, post.text, post.links, linkColor) {
-                    linkify(post.text, post.links, linkColor, onOpenProfile)
-                }
-                SelectionContainer {
-                    Text(annotated, style = MaterialTheme.typography.bodyLarge)
+                // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt#PostBody
+                // (its body: linkify's annotated text in a SelectionContainer, remembered by the post's id and text),
+                // kept as it is once shown. Inline spoilers (Post.spoilerRuns) are covered until a tap on the text, for as
+                // long as the page lives (rememberSaveable by the post's id). Covered, the text is neither selectable nor
+                // linked, and TalkBack hears "spoiler" in place of each run.
+                // not ported: PostBody's header, title, media, card, quote and actions (the Comment around draws its own)
+                var shown by rememberSaveable(post.id) { mutableStateOf(false) }
+                if (post.spoilerRuns.isNotEmpty() && !shown) {
+                    val cover = MaterialTheme.colorScheme.onSurfaceVariant
+                    val annotated = remember(post.id, post.text, post.spoilerRuns, cover) { coverSpoilers(post.text, post.spoilerRuns, cover) }
+                    val spoken = remember(post.id, post.text, post.spoilerRuns) {
+                        buildString {
+                            var at = 0
+                            post.spoilerRuns.sortedBy { it.min }.forEach { run ->
+                                val start = run.min.coerceIn(at, post.text.length)
+                                append(post.text, at, start).append("spoiler")
+                                at = run.max.coerceIn(start, post.text.length)
+                            }
+                            append(post.text, at, post.text.length)
+                        }
+                    }
+                    Text(
+                        annotated,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier
+                            .testTag("covered_${post.id}")
+                            .clickable(onClickLabel = "Show spoiler", role = Role.Button) { shown = true }
+                            .clearAndSetSemantics {
+                                contentDescription = spoken
+                                onClick(label = "Show spoiler") { shown = true; true }
+                            }
+                    )
+                } else {
+                    val annotated = remember(post.id, post.text, post.links, linkColor) {
+                        linkify(post.text, post.links, linkColor, onOpenProfile)
+                    }
+                    SelectionContainer {
+                        Text(annotated, style = MaterialTheme.typography.bodyLarge)
+                    }
                 }
                 if (post.media.isNotEmpty()) {
                     MediaBlock(
@@ -539,6 +597,20 @@ private fun Comment(
         }
     }
 }
+
+// Ported from https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/samples/src/main/java/androidx/compose/ui/text/samples/AnnotatedStringBuilderSamples.kt#AnnotatedStringBuilderSample
+// (append the text, then addStyle a SpanStyle over a range of it): each run gets the [color] as its text's colour and
+// as its background, so its words are one block of the theme's onSurfaceVariant.
+// not ported: the sample's pushStyle and pop (the runs are known ranges, addStyle covers them after the append)
+/** A comment's text with its inline spoilers covered. */
+internal fun coverSpoilers(text: String, runs: List<TextRange>, color: Color): AnnotatedString =
+    buildAnnotatedString {
+        append(text)
+        runs.forEach { run ->
+            addStyle(SpanStyle(color = color, background = color), run.min.coerceIn(0, length), run.max.coerceIn(0, length))
+        }
+        toAnnotatedString()
+    }
 
 @Composable
 private fun SectionLabel(text: String) {
@@ -647,29 +719,41 @@ private fun PostBody(
             }
         }
 
-        if (body.isNotBlank()) {
-            val linkColor = MaterialTheme.colorScheme.primary
-            val annotated = remember(post.id, body, post.links, linkColor) {
-                linkify(body, post.links, linkColor, onOpenProfile)
+        // A spoiler keeps its title; its body, media and link card wait under PostCard's ContentHider until Show, kept
+        // for as long as the page lives (rememberSaveable by the post's id). Hidden, nothing of them is requested.
+        // https://github.com/bluesky-social/social-app/blob/main/src/components/moderation/ContentHider.tsx#ContentHider
+        var override by rememberSaveable(post.id) { mutableStateOf(false) }
+        ContentHider(
+            modui = if (post.spoiler && (body.isNotBlank() || post.media.isNotEmpty() || post.card != null)) ModerationUI(listOf("Spoiler")) else null,
+            override = override,
+            setOverride = { override = it },
+            testID = "spoiler_${post.id}",
+            childContainerStyle = Arrangement.spacedBy(12.dp)
+        ) {
+            if (body.isNotBlank()) {
+                val linkColor = MaterialTheme.colorScheme.primary
+                val annotated = remember(post.id, body, post.links, linkColor) {
+                    linkify(body, post.links, linkColor, onOpenProfile)
+                }
+                SelectionContainer {
+                    Text(
+                        annotated,
+                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, lineHeight = 27.sp)
+                    )
+                }
             }
-            SelectionContainer {
-                Text(
-                    annotated,
-                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, lineHeight = 27.sp)
+
+            if (post.media.isNotEmpty()) {
+                MediaBlock(
+                    post = post,
+                    onDownload = { downloader.download(it, post.authorHandle, post.permalink) },
+                    onOpen = onOpenMedia
                 )
             }
-        }
 
-        if (post.media.isNotEmpty()) {
-            MediaBlock(
-                post = post,
-                onDownload = { downloader.download(it, post.authorHandle, post.permalink) },
-                onOpen = onOpenMedia
-            )
-        }
-
-        post.card?.let { card ->
-            LinkCardBlock(card = card, onClick = { card.url?.let(uriHandler::openUri) })
+            post.card?.let { card ->
+                LinkCardBlock(card = card, onClick = { card.url?.let(uriHandler::openUri) })
+            }
         }
 
         post.quoted?.let { quote ->

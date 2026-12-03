@@ -63,7 +63,8 @@ fun rememberInlineTarget(
     val allowed = LocalInlinePlaybackAllowed.current && !paused && policy.autoplay && !policy.hold
     val currentKeyOf by rememberUpdatedState(keyOf)
     val playable = remember(posts, keySpace) {
-        posts.filter { it.inlinePlayable() != null }.associateBy { currentKeyOf(it) }
+        // A spoiler's video never plays by itself: hidden it is not drawn, shown it opens on a tap.
+        posts.filter { it.inlinePlayable() != null && !it.spoiler }.associateBy { currentKeyOf(it) }
     }
     val target by remember(listState, playable) {
         derivedStateOf {

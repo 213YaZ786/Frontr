@@ -8,6 +8,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ShapeDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import com.frontr.app.feature.post.coverSpoilers
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -48,7 +58,20 @@ internal fun CommentCard(
             verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)
         ) {
             if (title.isNotBlank()) Text("On: $title", style = MaterialTheme.typography.titleSmall)
-            if (comment.text.isNotBlank()) Text(comment.text, style = MaterialTheme.typography.bodyLarge)
+            // Its inline spoilers covered as a thread's comments are (PostDetailScreen's Comment, coverSpoilers): a tap on
+            // the text shows them for as long as the page lives, a tap elsewhere on the card still opens the post.
+            var shown by rememberSaveable(comment.id) { mutableStateOf(false) }
+            if (comment.text.isNotBlank() && comment.spoilerRuns.isNotEmpty() && !shown) {
+                val cover = MaterialTheme.colorScheme.onSurfaceVariant
+                val covered = remember(comment.text, comment.spoilerRuns, cover) { coverSpoilers(comment.text, comment.spoilerRuns, cover) }
+                Text(
+                    covered,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier
+                        .clickable(onClickLabel = "Show spoiler", role = Role.Button) { shown = true }
+                        .clearAndSetSemantics { contentDescription = "Spoiler, hidden"; onClick(label = "Show spoiler") { shown = true; true } }
+                )
+            } else if (comment.text.isNotBlank()) Text(comment.text, style = MaterialTheme.typography.bodyLarge)
             val where = listOf(comment.authorName, age).filter { it.isNotBlank() }.joinToString(", ")
             if (where.isNotEmpty()) Text(where, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

@@ -159,6 +159,13 @@ fun FeedScreen(
         if (shouldLoadMore) viewModel.loadMore()
     }
 
+    // A community its page data marks sensitive: its page says so and nothing else, no header, no post, no Follow.
+    // Already followed, its one action is Unfollow, else the reader could never drop it.
+    if (feed?.sensitive == true) {
+        SensitiveCommunity(isFollowing = isFollowing, onAction = { confirmUnfollow = true }, modifier = Modifier.fillMaxSize())
+        return
+    }
+
     // No bar on a sub: back is the system's, refresh is the pull down. [onBack] stays for the navigation host.
     Scaffold(
         // The page's ground is painted under the whole app, see MainActivity.
@@ -348,6 +355,25 @@ fun FeedScreen(
         }
         }
     }
+}
+
+// Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/component/EmptyZone.kt#EmptyZone
+// (its title, message, actionLabel and onAction, as this screen's empty states draw it), for a blur with noOverride as
+// https://github.com/bluesky-social/social-app/blob/main/src/components/moderation/ContentHider.tsx#ContentHider has
+// it: the label alone, no Show. Its one action, for a community already followed, is Unfollow (the screen's dialog).
+// not ported: EmptyZone's icon and iconShape (a title alone)
+// not ported: ContentHider (its pane, override, labelName, ModerationDetailsDialog and "Learn more": nothing to show,
+// explain or open), ignoreMute and isJustAMute (muted words fold a post in FoldedPost)
+/** What the page of a community Reddit marks sensitive shows: one centred line, and Unfollow when it is followed. */
+@Composable
+internal fun SensitiveCommunity(isFollowing: Boolean, onAction: () -> Unit, modifier: Modifier = Modifier) {
+    EmptyZone(
+        title = "This community is marked sensitive",
+        message = "",
+        actionLabel = if (isFollowing) "Unfollow" else null,
+        onAction = if (isFollowing) onAction else null,
+        modifier = modifier
+    )
 }
 
 // The footer's states, as LinkedOut's FeedScreen footer (its FeedFooter enum, local to that file).

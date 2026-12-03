@@ -28,7 +28,11 @@ class FeedRepository(
      * country; a sub only opened, in Reddit's default order. Further pages
      * keep what the first one was asked with.
      */
-    suspend fun loadFeed(handle: String, cursor: String? = null): Outcome<Feed> {
+    suspend fun loadFeed(handle: String, cursor: String? = null): Outcome<Feed> = leaveOutSensitive(readFeed(handle, cursor))
+
+    // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/data/repository/FeedRepository.kt#loadFeed
+    // (its body as it was, under this name: loadFeed now passes what it reads through leaveOutSensitive).
+    private suspend fun readFeed(handle: String, cursor: String?): Outcome<Feed> {
         if (cursor != null) return api.feed(handle, cursor)
         // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/data/repository/FeedRepository.kt#loadFeed
         // A user's page is read when opened, in Reddit's own order: no followed sort or country, no further pages read on.
@@ -39,6 +43,34 @@ class FeedRepository(
         val first = api.feed(handle, address = FeedAddress.firstPage(spelling(handle, account?.displayName), sort, country))
         if (first !is Outcome.Success) return first
         return Outcome.Success(followOn(handle, first.value, sort))
+    }
+
+    // Ported from https://github.com/bluesky-social/social-app/blob/main/src/components/moderation/ContentHider.tsx#ContentHider
+    // (its blur with noOverride: content no tap can show). What Reddit marks NSFW is noOverride here: it never leaves
+    // this repository, so no list, Coil, the player, a save or a notification ever sees it. Bluesky hides it under a
+    // pane; Frontr does not keep it at all (the faith rule), and there is no setting to show it.
+    // not ported: ContentHider's drawing of its children, ContentHiderActive, labelName, the override and its Show button
+    // (a spoiler's, ported in PostCard's ContentHider), ModerationDetailsDialog (nothing to explain), ignoreMute and
+    // isJustAMute (muted words fold a post in FoldedPost)
+    /**
+     * A feed read, without what is marked sensitive. A community marked so comes back marked, with no post, icon,
+     * banner, description or further page, so its page says so alone and nothing of it is drawn. A post marked so is
+     * left out, and its id rides along ([Feed.leftOut]) so FeedCache.append drops a copy stored before the mark was read.
+     */
+    private fun leaveOutSensitive(outcome: Outcome<Feed>): Outcome<Feed> {
+        if (outcome !is Outcome.Success) return outcome
+        val feed = outcome.value
+        if (feed.sensitive) {
+            return Outcome.Success(
+                feed.copy(
+                    posts = emptyList(), nextCursor = null, avatarUrl = null, bannerUrl = null, bio = null, stats = null,
+                    leftOut = feed.posts.mapTo(HashSet()) { it.id }
+                )
+            )
+        }
+        val blur = feed.posts.filter { it.sensitive }.mapTo(HashSet()) { it.id }
+        if (blur.isEmpty()) return outcome
+        return Outcome.Success(feed.copy(posts = feed.posts.filterNot { it.id in blur }, leftOut = blur))
     }
 
     /**
@@ -78,8 +110,20 @@ class FeedRepository(
         const val EXTRA_PAGES = 2
     }
 
-    /** A post's comments. Never cached: they change all the time. */
-    suspend fun loadConversation(id: String): Outcome<Conversation> = api.post(id)
+    /**
+     * A post's comments. Never cached: they change all the time. A post marked sensitive, or of a community marked so,
+     * comes back as an empty conversation that says so ([Conversation.sensitive]): no post, no comment, no address of
+     * its media reaches the screen (leaveOutSensitive's rule, for a post opened by a link).
+     */
+    suspend fun loadConversation(id: String): Outcome<Conversation> {
+        val outcome = api.post(id)
+        if (outcome !is Outcome.Success) return outcome
+        val conversation = outcome.value
+        if (!conversation.sensitive && conversation.main?.sensitive != true) return outcome
+        return Outcome.Success(
+            Conversation(ancestors = emptyList(), main = null, continuation = emptyList(), comments = emptyList(), host = conversation.host, sensitive = true)
+        )
+    }
 
     suspend fun loadMoreComments(more: CommentLine.More, post: Post): Outcome<List<CommentLine>> =
         api.moreComments(more, post.permalink, post.authorHandle)

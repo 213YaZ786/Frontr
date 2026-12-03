@@ -11,6 +11,7 @@ import com.frontr.app.core.model.Post
 import com.frontr.app.core.model.PostKind
 import com.frontr.app.core.model.PostStats
 import com.frontr.app.core.model.QuotedPost
+import com.frontr.app.core.model.TextRange
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -44,8 +45,12 @@ internal object RedditParser {
         RedditLink.userOfKey(name)?.let { return userFeed(html, name, it, nowMillis) }
         val header = tags(html, "shreddit-subreddit-header").firstOrNull()
         val icon = subIcon(html)
+        // A community its page data marks isNsfw: every post of it is marked too, whatever its own element says.
+        val sensitive = subSensitive(html)
         // Every post of a sub's page is the sub's, so each wears its icon.
-        val posts = posts(html).map { if (icon != null && it.avatarUrl == null) it.copy(avatarUrl = icon) else it }
+        val posts = posts(html)
+            .map { if (icon != null && it.avatarUrl == null) it.copy(avatarUrl = icon) else it }
+            .map { if (sensitive && !it.sensitive) it.copy(sensitive = true) else it }
         // Popular gathers many subs: its first post's sub is not its name.
         val display = (if (name.lowercase() in GATHERING) "r/${name.lowercase()}" else null)
             ?: posts.firstOrNull()?.authorName
@@ -60,7 +65,8 @@ internal object RedditParser {
             avatarUrl = icon,
             bio = header?.get("description")?.trim()?.takeIf { it.isNotEmpty() },
             nextCursor = nextPage(html),
-            bannerUrl = subBanner(html)
+            bannerUrl = subBanner(html),
+            sensitive = sensitive
         )
     }
 
@@ -134,11 +140,14 @@ internal object RedditParser {
         val where = COMMENT_SUB.find(href)?.let { (if (it.groupValues[1] == "r") "r/" else "u/") + it.groupValues[2] }.orEmpty()
         val at = tags(part, "shreddit-overflow-menu").firstOrNull()?.get("comment-created-timestamp")
         val permalink = "https://$HOST$href"
+        // Its inline spoilers are covered as a thread's comments are (spoilerText).
+        val (text, runs) = spoilerText(richText(part, "-post-rtjson-content", spoilers = true).orEmpty())
         return Post(
             id = id,
             authorHandle = where.lowercase(),
             authorName = where,
-            text = richText(part, "-post-rtjson-content").orEmpty(),
+            spoilerRuns = runs,
+            text = text,
             links = richLinks(part, "-post-rtjson-content"),
             publishedAtMillis = at?.let(::millis) ?: 0L,
             permalink = permalink,
@@ -153,10 +162,7 @@ internal object RedditParser {
      * Only a sub's first page has it, further pages do not.
      */
     fun subIcon(html: String): String? {
-        val data = tags(html, "reddit-page-data").firstNotNullOfOrNull { it["data"] }
-        val fromData = data?.let { runCatching { json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
-            ?.let { it["subreddit"] as? JsonObject }
-            ?.let { (it["communityIcon"] as? JsonPrimitive)?.content }
+        val fromData = pageSubreddit(html)?.let { (it["communityIcon"] as? JsonPrimitive)?.content }
         // A listing of many subs shows each post's sub icon with the same
         // class: only the one marked with this sub's own id is its icon.
         val fromHeader = subId(html)?.let { id ->
@@ -164,6 +170,23 @@ internal object RedditParser {
         }
         return (fromData ?: fromHeader)?.takeIf { it.startsWith("https://") }
     }
+
+    // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/data/reddit/RedditParser.kt#subIcon
+    // (its read of the page data's subreddit object, split out so the icon and the mark read the same object;
+    // subIcon itself stays above, its header img fallback unchanged).
+    /** The `subreddit` object of the page data Reddit keeps for its own scripts, on a sub's page or a post's. */
+    private fun pageSubreddit(html: String): JsonObject? =
+        tags(html, "reddit-page-data").firstNotNullOfOrNull { it["data"] }
+            ?.let { runCatching { json.parseToJsonElement(it) as? JsonObject }.getOrNull() }
+            ?.let { it["subreddit"] as? JsonObject }
+
+    /**
+     * Whether the page's community is marked sensitive: `isNsfw` true in its page data (seen on a logged out page,
+     * `&quot;isNsfw&quot;:true` once decoded; "true" as a string reads the same). A missing key or another value
+     * reads as not marked.
+     */
+    fun subSensitive(html: String): Boolean =
+        (pageSubreddit(html)?.get("isNsfw") as? JsonPrimitive)?.content.equals("true", ignoreCase = true)
 
     /**
      * The sub's banner: the picture the header block's style points at,
@@ -245,7 +268,16 @@ internal object RedditParser {
         val id = tag["id"] ?: return null
         val main = post(tag, html, body = richText(html, "$id-post-rtjson-content"))?.let { it.copy(avatarUrl = it.avatarUrl ?: subIcon(html)) } ?: return null
         val sub = tag["subreddit-name"].orEmpty().lowercase()
-        return Conversation(ancestors = emptyList(), main = main, continuation = emptyList(), comments = comments(html, sub), host = HOST)
+        // A post of a community marked sensitive is marked with it, as the posts of its page are (feed).
+        val sensitive = main.sensitive || subSensitive(html)
+        return Conversation(
+            ancestors = emptyList(),
+            main = if (sensitive && !main.sensitive) main.copy(sensitive = true) else main,
+            continuation = emptyList(),
+            comments = comments(html, sub),
+            host = HOST,
+            sensitive = sensitive
+        )
     }
 
     /**
@@ -366,7 +398,11 @@ internal object RedditParser {
             relatedHandle = a["author"]?.takeIf { it.isNotBlank() },
             media = media,
             card = card,
-            stats = PostStats(replies = a["comment-count"]?.toIntOrNull(), likes = a["score"]?.toIntOrNull())
+            stats = PostStats(replies = a["comment-count"]?.toIntOrNull(), likes = a["score"]?.toIntOrNull()),
+            // Reddit's marks are bare attributes of the element (`nsfw`, `spoiler`), which attributes() reads as an
+            // empty value (BARE_MARKS). Present with any value but "false", the post is marked; missing, it is not.
+            sensitive = a["nsfw"]?.let { !it.trim().equals("false", ignoreCase = true) } ?: false,
+            spoiler = a["spoiler"]?.let { !it.trim().equals("false", ignoreCase = true) } ?: false
         )
     }
 
@@ -374,16 +410,44 @@ internal object RedditParser {
         val permalink = a["permalink"] ?: return null
         val id = permalink.trimEnd('/').substringAfterLast('/').takeIf { it.isNotBlank() } ?: return null
         val author = a["author"].orEmpty()
+        val (text, runs) = spoilerText(richText(html, "t1_$id-comment-rtjson-content", spoilers = true).orEmpty())
         return Post(
             id = "t1_$id",
             authorHandle = sub,
             authorName = if (author.isBlank()) "[deleted]" else "u/$author",
-            text = richText(html, "t1_$id-comment-rtjson-content").orEmpty(),
+            text = text,
             links = richLinks(html, "t1_$id-comment-rtjson-content"),
             publishedAtMillis = a["created"]?.let(::millis) ?: 0L,
             permalink = "https://$HOST$permalink",
-            stats = PostStats(likes = a["score"]?.toIntOrNull())
+            stats = PostStats(likes = a["score"]?.toIntOrNull()),
+            spoilerRuns = runs
         )
+    }
+
+    // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/data/reddit/RedditParser.kt#comment
+    // (a comment's text, read through richText with the inline spoilers' ends marked).
+    /**
+     * A comment's marked text as its text and the runs to cover: an opening marker starts a run, a closing one ends
+     * it; a run left open ends with the text, a stray close is dropped. One pass over the text.
+     */
+    private fun spoilerText(text: String): Pair<String, List<TextRange>> {
+        // Most comments hold none: no copy then.
+        if (text.indexOf(SPOILER_OPEN) < 0 && text.indexOf(SPOILER_CLOSE) < 0) return text to emptyList()
+        val clean = StringBuilder(text.length)
+        val runs = mutableListOf<TextRange>()
+        var start = -1
+        for (c in text) {
+            when (c) {
+                SPOILER_OPEN -> if (start < 0) start = clean.length
+                SPOILER_CLOSE -> if (start >= 0) {
+                    if (clean.length > start) runs.add(TextRange(start, clean.length))
+                    start = -1
+                }
+                else -> clean.append(c)
+            }
+        }
+        if (start >= 0 && clean.length > start) runs.add(TextRange(start, clean.length))
+        return clean.toString() to runs
     }
 
     /**
@@ -425,15 +489,48 @@ internal object RedditParser {
             .maxByOrNull { it.first }?.second
     }
 
-    /** The text of a rich text block, paragraphs kept, markup dropped. */
-    private fun richText(html: String, blockId: String): String? {
+    /**
+     * The text of a rich text block, paragraphs kept, markup dropped. With [spoilers], each inline spoiler
+     * (`<shreddit-spoiler>` and its closing tag, which Reddit writes with a line break before its >) is kept as
+     * SPOILER_OPEN and SPOILER_CLOSE around its words, for comment() to turn into runs.
+     */
+    private fun richText(html: String, blockId: String, spoilers: Boolean = false): String? {
         val inner = divInner(html, blockId) ?: return null
-        val text = inner
+        // A marker character already in the page would open or close a run of its own: dropped first, when there is one.
+        val marking = spoilers && inner.contains("shreddit-spoiler", ignoreCase = true)
+        val block = if (marking && (inner.indexOf(SPOILER_OPEN) >= 0 || inner.indexOf(SPOILER_CLOSE) >= 0)) inner.replace(SPOILER_MARKERS, "") else inner
+        val lines = block
             .replace(Regex("(?i)<br\\s*/?>"), "\n")
             .replace(Regex("(?i)</(p|li|blockquote|h[1-6]|pre)>"), "\n\n")
             // A list item starts with a hyphen, as Reddit's own markdown writes a list (https://www.reddit.com/wiki/markdown), no bullet.
             .replace(Regex("(?i)<li[^<>]*>"), "- ")
-            .replace(Regex("<[^<>]+>"), "")
+        // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/data/reddit/RedditParser.kt#divInner
+        // (its walk: one Matcher, find from where the last tag ended, java.util.regex.Matcher#find
+        // https://github.com/openjdk/jdk/blob/master/src/java.base/share/classes/java/util/regex/Matcher.java#find).
+        // The markup is dropped in that one walk, each inline spoiler's tags left as its markers: no more copies of
+        // the block than the plain drop makes (RedditParserFuzzTest counts them).
+        // not ported: divInner's depth count (here every tag is dropped, none balanced)
+        val text = if (!marking) lines.replace(Regex("<[^<>]+>"), "") else {
+            val tag = Regex("<[^<>]+>").toPattern().matcher(lines)
+            val out = StringBuilder(lines.length)
+            var i = 0
+            while (tag.find(i)) {
+                out.append(lines, i, tag.start())
+                // The tag's name read in place, no Matcher or copy per tag: `<shreddit-spoiler` then a character that
+                // ends a name (\b), `</shreddit-spoiler` then a space or the > (Reddit breaks the line before it).
+                val start = tag.start()
+                val nextOpen = lines.getOrElse(start + SPOILER_START.length) { '>' }
+                val nextClose = lines.getOrElse(start + SPOILER_END.length) { '>' }
+                when {
+                    lines.regionMatches(start, SPOILER_START, 0, SPOILER_START.length, ignoreCase = true) &&
+                        !(nextOpen.isLetterOrDigit() || nextOpen == '-' || nextOpen == '_') -> out.append(SPOILER_OPEN)
+                    lines.regionMatches(start, SPOILER_END, 0, SPOILER_END.length, ignoreCase = true) &&
+                        (nextClose.isWhitespace() || nextClose == '>') -> out.append(SPOILER_CLOSE)
+                }
+                i = tag.end()
+            }
+            out.append(lines, i, lines.length).toString()
+        }
         return decode(text).lines().joinToString("\n") { it.trim() }
             .replace(Regex("\n{3,}"), "\n\n").trim()
     }
@@ -474,8 +571,21 @@ internal object RedditParser {
         Regex("<$name((?:\\s+[^\\s=>/<]+(?:=(?>\"[^\"]*\"|'[^']*'|[^\\s<>]+))?)*)\\s*/?>", RegexOption.IGNORE_CASE)
             .findAll(html).map { attributes(it.groupValues[1]) }.toList()
 
-    private fun attributes(raw: String): Map<String, String> =
-        ATTRIBUTE.findAll(raw).associate { it.groupValues[1].lowercase() to decode(it.groupValues[2]) }
+    private fun attributes(raw: String): Map<String, String> {
+        val named = ATTRIBUTE.findAll(raw).associate { it.groupValues[1].lowercase() to decode(it.groupValues[2]) }
+        // ATTRIBUTE sees name="value" pairs only. Reddit's marks are bare names (`nsfw`, `spoiler`), so the attribute
+        // list is walked once more, one attribute after the other from where the last ended (\G), each value consumed
+        // whole: a word inside a quoted value (a title saying nsfw) is never taken for a name. One Matcher for the walk,
+        // as divInner's. Only BARE_MARKS are kept, so no other attribute reads differently than before.
+        if (BARE_MARKS.none { raw.contains(it, ignoreCase = true) }) return named
+        val marks = HashMap<String, String>(named)
+        val walk = BARE_ATTRIBUTE.toPattern().matcher(raw)
+        while (walk.find()) {
+            val name = walk.group(1).lowercase()
+            if (walk.start(2) < 0 && name in BARE_MARKS) marks.putIfAbsent(name, "")
+        }
+        return marks
+    }
 
     private fun isImage(url: String): Boolean {
         val path = url.substringBefore('?').lowercase()
@@ -522,6 +632,22 @@ internal object RedditParser {
     // A name starts where no name character precedes it: else every position of a long run of letters (a 100 KB
     // attribute value) is tried as a start and reads the whole run to the end, quadratic (RedditParserFuzzTest).
     private val ATTRIBUTE = Regex("""(?<![a-zA-Z0-9:-])([a-zA-Z][a-zA-Z0-9:-]*)="([^"]*)"""")
+    // One attribute of a tag's list, as tags() reads it (a name, then maybe = and a value, the value atomic), anchored
+    // where the previous one ended (\G): the walk never scans or retries, each character is read once. Group 2 is the
+    // value part, absent for a bare name.
+    private val BARE_ATTRIBUTE = Regex("\\G\\s+([^\\s=>/<]+)(=(?>\"[^\"]*\"|'[^']*'|[^\\s<>]+))?")
+    // The bare attributes read: Reddit's marks on a post's element, seen on its logged out pages.
+    private val BARE_MARKS = setOf("nsfw", "spoiler")
+    // A comment's inline spoiler, as the logged out page writes it: `<shreddit-spoiler\n    >words</shreddit-spoiler\n  >`.
+    // Read by richText's walk at the start of each tag.
+    private const val SPOILER_START = "<shreddit-spoiler"
+    private const val SPOILER_END = "</shreddit-spoiler"
+    // Two characters of Unicode's private use area, which no page text means, stand for the spoiler's ends while the
+    // markup is stripped. One the page writes as an entity is decoded after and reads as a marker: at worst it covers
+    // words of that comment until a tap, it never uncovers any.
+    private const val SPOILER_OPEN = '' // U+E000, drawn here: ''
+    private const val SPOILER_CLOSE = '' // U+E001, drawn here: ''
+    private val SPOILER_MARKERS = Regex("[\\uE000\\uE001]")
     private val ENTITY = Regex("&(#?[a-zA-Z0-9]+);")
     private val NAMED = mapOf("amp" to "&", "lt" to "<", "gt" to ">", "quot" to "\"", "apos" to "'", "nbsp" to " ")
     private val IMAGE_EXTENSIONS = listOf(".jpg", ".jpeg", ".png", ".gif", ".webp")

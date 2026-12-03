@@ -50,6 +50,9 @@ class FeedViewModel(
         if (handle.isBlank()) return
         if (accounts.accounts.value.any { it.handle.equals(handle, ignoreCase = true) }) {
             accounts.remove(handle)
+        } else if (_state.value.feed?.sensitive == true) {
+            // A community marked sensitive is never followed (FeedRepository shows nothing of it): only unfollowed.
+            return
         } else if (accounts.add(handle)) {
             _state.value.feed?.displayName
                 ?.takeIf { it.isNotBlank() && it != handle }
