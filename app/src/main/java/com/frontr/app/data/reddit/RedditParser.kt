@@ -313,6 +313,24 @@ internal object RedditParser {
         return richText(html, "$id-post-rtjson-content").isNullOrBlank()
     }
 
+    // Ported from https://github.com/chromium/chromium/blob/main/components/url_formatter/url_formatter.h#kFormatUrlOmitTrailingSlashOnBareHostname
+    // A link card's title is the address as a browser shows it: no scheme (kFormatUrlOmitHTTPS), no "www." (StripWWW),
+    // and no path when the path is just a slash with no query or ref, so a site's home reads as its bare host.
+    // not ported: FormatUrlWithOffsets, FormatUrlWithAdjustments (no offsets are kept), AppendFormattedHost, IDNToUnicode, UnsafeIDNToUnicodeWithDetails, StripMobilePrefix, StripWWWFromHostComponent, GetSkeletons, IsTopDomain, IsDomainAndRegistryATopDomain, LookupSkeletonInTopDomains, MaybeRemoveDiacritics (the card shows the address as Reddit gives it, with no host decoding or spoof check)
+    private fun formatUrl(url: String): String {
+        val output = stripWWW(url.substringAfter("://"))
+        return if (canStripTrailingSlash(url)) output.removeSuffix("/") else output
+    }
+
+    private fun stripWWW(host: String): String = host.removePrefix("www.")
+
+    /** Whether the path of [url] is only a slash, with no query or ref after it. */
+    private fun canStripTrailingSlash(url: String): Boolean {
+        val rest = url.substringAfter("://")
+        val path = rest.indexOfFirst { it == '/' || it == '?' || it == '#' }
+        return path >= 0 && rest.substring(path) == "/"
+    }
+
     private fun post(a: Map<String, String>, html: String, body: String?): Post? {
         val id = a["id"]?.takeIf { it.startsWith("t3_") } ?: return null
         val sub = a["subreddit-name"] ?: return null
@@ -327,7 +345,7 @@ internal object RedditParser {
         }
         val card = if (type == "link" && href != null && media.isEmpty()) {
             LinkCard(
-                title = href.substringAfter("://").removePrefix("www.").take(TITLE_LIMIT),
+                title = formatUrl(href).take(TITLE_LIMIT),
                 description = null,
                 destination = domain?.removePrefix("www."),
                 imageUrl = a["thumbnail-url"]?.takeIf { it.startsWith("https://") } ?: thumbnail(html, id),

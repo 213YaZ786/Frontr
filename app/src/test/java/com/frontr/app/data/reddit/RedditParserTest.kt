@@ -52,6 +52,21 @@ class RedditParserTest {
     }
 
     @Test
+    fun `a link to a site's home is titled by its bare host, a link with a path keeps it`() {
+        val cards = listOf("https://www.kernel.org/", "https://www.kernel.org/doc/html/latest/", "https://kernel.org/?q=1").map { href ->
+            RedditParser.posts(
+                "<shreddit-post id=\"t3_ggg777\" post-title=\"A site\" subreddit-name=\"linux\" post-type=\"link\" " +
+                    "content-href=\"$href\" domain=\"kernel.org\" permalink=\"/r/linux/comments/ggg777/a/\"></shreddit-post>"
+            ).single().card!!
+        }
+        assertEquals("kernel.org", cards[0].title)
+        assertEquals("kernel.org", cards[0].destination)
+        assertEquals("kernel.org/doc/html/latest/", cards[1].title)
+        assertEquals("kernel.org/?q=1", cards[2].title)
+        assertEquals("example.org/article", RedditParser.posts(LISTING)[0].card!!.title)
+    }
+
+    @Test
     fun `a text post shows its title in the list`() {
         assertEquals("Only a title here", RedditParser.posts(LISTING)[3].text)
     }

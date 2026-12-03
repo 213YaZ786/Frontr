@@ -310,10 +310,12 @@ fun SettingsTileGrid(tiles: List<SettingsTile>) {
             val style = MaterialTheme.typography.labelLarge
             val measurer = rememberTextMeasurer()
             val density = LocalDensity.current
+            // The widest word measured at the floor the names may shrink to (ReadableMinSize at the current font scale): the
+            // columns never count on a size under it, so a word that does not fit there gets fewer columns, never a cut.
             val wordPx = remember(cells.map { it.name }, style, density) {
                 cells.maxOfOrNull { tile ->
                     tile.name.split(' ').filter { it.isNotEmpty() }
-                        .maxOfOrNull { measurer.measure(it, style, softWrap = false, maxLines = 1).size.width } ?: 0
+                        .maxOfOrNull { measurer.measure(it, style.copy(fontSize = ReadableMinSize), softWrap = false, maxLines = 1).size.width } ?: 0
                 } ?: 0
             }
             // The tile's own padding is 12 dp each side.

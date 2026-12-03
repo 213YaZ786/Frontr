@@ -54,7 +54,7 @@ import org.robolectric.annotation.GraphicsMode
  * https://github.com/takahirom/roborazzi/blob/main/sample-android/src/test/java/com/github/takahirom/roborazzi/sample/WindowCaptureTest.kt#WindowCaptureTest
  *
  * Pictures: alert_now (three of twelve followed failed, Blame.SERVICE, over the Home it drew before), alert_draft_host
- * (the same blame over the capsule's Home, "Reddit is holding back guests") and alert_draft_offline (Blame.DEVICE, "You
+ * (the same blame over the capsule's Home, "Reddit is blocking guests") and alert_draft_offline (Blame.DEVICE, "You
  * are offline", no text), each on a phone and a tablet by day and by night, then the last two at 200 % text and on a
  * 360 dp phone. The capsule behind them, with the alert as a BannerAction tinted colorScheme.error, is the one of
  * HomeTopDraftScreenshotTest.

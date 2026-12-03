@@ -40,10 +40,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import android.text.format.Formatter
 import com.frontr.app.navigation.LocalReadableInset
-import com.frontr.app.ui.component.FloatingTopBar
-import com.frontr.app.ui.component.BarTitle
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import com.frontr.app.ui.component.FloatingFrame
+import com.frontr.app.ui.component.FloatingTop
+import com.frontr.app.ui.component.navigationBarBottom
 import com.frontr.app.ui.icon.FrontrIcons
 import org.koin.androidx.compose.koinViewModel
 
@@ -56,37 +55,27 @@ import org.koin.androidx.compose.koinViewModel
  * phone. This screen is that shortcut: the same list, reachable, and it knows
  * which account each file came from.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+// [onBack] stays for FrontrApp's route: the system back leaves the page, nothing on screen calls it.
 @Composable
 fun SavedMediaScreen(
-    onBack: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onBack: () -> Unit,
     onOpenPost: (String) -> Unit,
     viewModel: SavedMediaViewModel = koinViewModel()
 ) {
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
 
-    // The bar folds away going down and returns going up, the list full screen.
-    // Port: https://github.com/213YaZ786/MTGA/blob/main/app/src/main/java/com/mtga/app/feature/media/SavedMediaScreen.kt#SavedMediaScreen
-    // Returns only at the list's top: https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#exitUntilCollapsedScrollBehavior
+    // "Saved media" bare and pinned in FloatingFrame's top, as Search's title; the subs scroll under it and fade out
+    // (requests.md point 74). No bar, no back arrow: the system back leaves the page.
+    // Ported from https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
+    // and the list itself from https://github.com/213YaZ786/MTGA/blob/main/app/src/main/java/com/mtga/app/feature/media/SavedMediaScreen.kt#SavedMediaScreen
+    // not ported: Search's GlassSearchField, its focusRequester and MediaViewer (this page has no field and opens posts).
     val listState = rememberLazyListState()
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(canScroll = { pageCanScroll(listState) })
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        // The page's ground is painted under the whole app, see MainActivity.
-        containerColor = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onBackground,
-        topBar = {
-            FloatingTopBar(
-                scrollBehavior = scrollBehavior,
-                title = { BarTitle("Saved media") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(FrontrIcons.ArrowBack, contentDescription = "Back")
-                    }
-                }
-            )
-        }
+    FloatingFrame(
+        bottom = navigationBarBottom(),
+        scroll = listState,
+        softEdge = true,
+        top = { FloatingTop("Saved media") }
     ) { padding ->
         Box(Modifier.fillMaxSize()) {
             if (state.groups.isEmpty()) {
@@ -115,8 +104,9 @@ fun SavedMediaScreen(
                 contentPadding = PaddingValues(
                     start = LocalReadableInset.current,
                     end = LocalReadableInset.current,
-                    bottom = 24.dp
-                ).plus(padding)
+                    top = padding.calculateTopPadding(),
+                    bottom = padding.calculateBottomPadding() + 24.dp
+                )
             ) {
                 item(key = "total") {
                     Text(

@@ -1,6 +1,10 @@
+<img src="fastlane/metadata/android/en-US/images/icon.png" width="96" alt="">
+
 # Frontr
 
 Read public Reddit communities on Android, with no account, no tracking and no ads.
+
+<img src="fastlane/metadata/android/en-US/images/demo.gif" width="270" alt="Frontr in use"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="270" alt="Home"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="270" alt="A post">
 
 ## What you can do
 
@@ -9,7 +13,7 @@ Read public Reddit communities on Android, with no account, no tracking and no a
 - **Read everything in one place.** Home is your own front page: the newest posts of every subreddit you follow, and it goes back as far as you scroll. Pull down to refresh.
 - **Choose which posts each subreddit brings**: Best, Hot, New, Rising or Top (today to all time), when you follow it and on its card in Subreddits.
 - **Follow Popular** (type popular) for what is popular in your country, or another one, or everywhere.
-- **Sort subreddits into folders** and switch Home between them with the folder button.
+- **Sort subreddits into folders** and switch Home between them from the folder menu at the top.
 - **Open a post** to read it with its first comments, copy its text, share it or open it on Reddit.
 - **View pictures and videos** full screen, zoom in, and save them to your phone.
 - **Read offline.** Posts you have seen are saved on the phone and stay readable without a connection. Their pictures and videos can be saved automatically too.
@@ -26,7 +30,15 @@ Read public Reddit communities on Android, with no account, no tracking and no a
 
 ## Install
 
-Download the latest APK from [Releases](https://github.com/213YaZ786/Frontr/releases) and install it. Android 12 or newer is required. Each release lists the SHA-256 of its files in `SHA256SUMS.txt`.
+Download the latest APK from [Releases](https://github.com/213YaZ786/Frontr/releases) and install it. Android 12 or newer is required. [Store](https://github.com/213YaZ786/Store), our installer, then keeps it up to date.
+
+## Check the file
+
+Each release gives the file's SHA-256 and the SHA-256 of the certificate that signed it.
+
+- The file: `sha256sum Frontr-<version>.apk` must give the release's line.
+- The certificate: `apksigner verify --print-certs Frontr-<version>.apk` must give `56853fe216b763a7e63b83b2881db9502117960388a041236d54ac6e62b6ea1b`.
+- Where it was built: `gh attestation verify Frontr-<version>.apk -R 213YaZ786/Frontr`.
 
 ## Having a problem?
 

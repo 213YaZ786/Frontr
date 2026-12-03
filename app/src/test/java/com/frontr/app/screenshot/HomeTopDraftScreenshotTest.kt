@@ -93,6 +93,13 @@ class HomeTopDraftScreenshotTest : ScreenshotBase() {
     @Test
     fun homeA2() = capture("home_top_draft") { HomeScreen { A2Capsule("All", HomeHints, alert = false, onSwitch = {}) } }
 
+    // Home with posts, "Glass effects" off: stock Material 3 (Suite U19); homeA2 with ScreenshotBase's plain.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/HomeTopDraftScreenshotTest.kt#homeA2
+    @Test
+    fun homeA2Plain() = capture("home_top_draft", plain = true) {
+        HomeScreen { A2Capsule("All", HomeHints, alert = false, onSwitch = {}) }
+    }
+
     @Test
     fun homeA2Alert() = capture("home_top_alert_draft") { HomeScreen { A2Capsule("All", HomeHints, alert = true, onSwitch = {}) } }
 

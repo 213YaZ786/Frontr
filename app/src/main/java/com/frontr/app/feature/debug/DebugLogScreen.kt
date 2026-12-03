@@ -1,14 +1,15 @@
 package com.frontr.app.feature.debug
 
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.Alignment
 import com.frontr.app.ui.component.ZoneSurface
 import com.frontr.app.ui.component.rememberHaptics
-import com.frontr.app.ui.component.BarTitle
-import com.frontr.app.ui.component.FloatingTopBar
-import com.frontr.app.ui.component.plus
+import com.frontr.app.ui.component.FloatingFrame
+import com.frontr.app.ui.component.FloatingTop
+import com.frontr.app.ui.component.navigationBarBottom
 import com.frontr.app.ui.component.EmptyZone
 import com.frontr.app.ui.component.PageGutter
 import android.os.Build
@@ -19,19 +20,13 @@ import com.frontr.app.navigation.LocalReadableInset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import com.frontr.app.ui.component.pageCanScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -47,7 +42,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.frontr.app.core.debug.LogExporter
 import com.frontr.app.core.debug.RequestLog
-import com.frontr.app.ui.icon.FrontrIcons
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import java.text.SimpleDateFormat
@@ -61,13 +55,14 @@ import java.util.Locale
  * Nothing here leaves the device unless you export it and send it yourself.
  *
  * Port: https://github.com/213YaZ786/LinkedOut/blob/main/app/src/main/java/com/linkedout/app/feature/debug/DebugLogScreen.kt#DebugLogScreen
- * LinkedOut's ScreenBanner row is Frontr's FloatingTopBar here (as PostDetailScreen and SavedMediaScreen);
- * not ported: BarAction (LinkedOut's own round action, it bans IconButton; Frontr keeps IconButton in the bar);
+ * LinkedOut's ScreenBanner row is Frontr's bare pinned title here, as its Search page (requests.md point 74);
+ * not ported: BarAction (LinkedOut's own round action at the top: Clear is in the page's first row);
  * not ported: lastBody, "lastpage" and Save page (Frontr's RequestLog keeps no last body, its pages go into Save to Downloads).
+ * [onBack] stays for FrontrApp's route: the system back leaves the page, nothing on screen calls it.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DebugLogScreen(onBack: () -> Unit) {
+fun DebugLogScreen(@Suppress("UNUSED_PARAMETER") onBack: () -> Unit) {
     val log: RequestLog = koinInject()
     val exporter: LogExporter = koinInject()
     val entries by log.entries.collectAsState()
@@ -88,58 +83,49 @@ fun DebugLogScreen(onBack: () -> Unit) {
         }.asReversed()
     }
 
-    // The bar folds away going down and returns going up, the list full screen.
-    // Returns only at the list's top: https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#exitUntilCollapsedScrollBehavior
+    // "Activity log" bare and pinned in FloatingFrame's top, as Search's title; the entries scroll under it and fade
+    // out (requests.md point 74). No bar, no back arrow: the system back leaves the page.
+    // Ported from https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
+    // not ported: Search's GlassSearchField, its focusRequester and MediaViewer (the log has no field and no media).
     val listState = rememberLazyListState()
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(canScroll = { pageCanScroll(listState) })
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        // The page's ground is painted under the whole app, see MainActivity.
-        containerColor = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onBackground,
-        snackbarHost = { SnackbarHost(snackbar) },
-        topBar = {
-            FloatingTopBar(
-                scrollBehavior = scrollBehavior,
-                title = { BarTitle("Activity log") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(FrontrIcons.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                actions = {
-                    IconButton(onClick = log::clear) {
-                        Icon(FrontrIcons.Delete, contentDescription = "Clear")
-                    }
-                }
-            )
+    FloatingFrame(
+        bottom = navigationBarBottom(),
+        scroll = listState,
+        softEdge = true,
+        top = { FloatingTop("Activity log") },
+        // The snackbar floats over the page's foot, as Scaffold placed it.
+        overlay = {
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
         }
     ) { padding ->
-        // Nothing recorded: the state alone under the capsule, one title and one instruction (requests.md point 42).
+        // Nothing recorded: the state alone under the title, one title and one instruction (requests.md point 42).
         if (entries.isEmpty()) {
             EmptyZone(
                 title = "Nothing recorded yet",
                 message = "Open a subreddit",
                 modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = LocalReadableInset.current)
             )
-            return@Scaffold
+            return@FloatingFrame
         }
         // The whole page is one list, the actions its first row. One side gutter, PageGutter, set once here: the
-        // capsule, the row and the entries start on the same line (requests.md point 45).
+        // title, the row and the entries start on the same line (requests.md point 45).
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = PageGutter + LocalReadableInset.current,
                 end = PageGutter + LocalReadableInset.current,
-                bottom = 12.dp
-            ).plus(padding),
+                top = padding.calculateTopPadding() + 8.dp,
+                bottom = padding.calculateBottomPadding() + 12.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             item(key = "actions") {
-                Row(
+                // The three actions wrap onto a second line rather than cut a word at 200 % text or on a narrow phone.
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     BoldButton(onClick = {
                         clipboard.setText(AnnotatedString(log.render()))
@@ -157,6 +143,9 @@ fun DebugLogScreen(onBack: () -> Unit) {
                                 .onFailure { snackbar.showSnackbar("Could not save the file") }
                         }
                     }) { Text("Save to Downloads") }
+
+                    // Clear empties the log, so it reads in the error colour, last of the row.
+                    BoldButton(onClick = log::clear) { Text("Clear", color = MaterialTheme.colorScheme.error) }
                 }
             }
 

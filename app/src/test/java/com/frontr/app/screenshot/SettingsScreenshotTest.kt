@@ -57,9 +57,9 @@ class SettingsScreenshotTest : ScreenshotBase() {
         waitForIdle()
     }
 
-    private fun screen(name: String, open: String? = null) = capture(name, interact = {
+    private fun screen(name: String, open: String? = null, plain: Boolean = false) = capture(name, interact = {
         if (open != null) compose.tap(open)
-    }) {
+    }, plain = plain) {
         SettingsScreen(onOpenDebugLog = {}, onOpenWelcome = {}, onOpenSavedMedia = {})
     }
 
@@ -68,6 +68,11 @@ class SettingsScreenshotTest : ScreenshotBase() {
 
     @Test
     fun appearance() = screen("settings_appearance", open = "Appearance")
+
+    // "Glass effects" off: stock Material 3 (Suite U19); appearance with ScreenshotBase's plain.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/SettingsScreenshotTest.kt#appearance
+    @Test
+    fun appearancePlain() = screen("settings_appearance", open = "Appearance", plain = true)
 
     @Test
     fun about() = screen("settings_about", open = "About")

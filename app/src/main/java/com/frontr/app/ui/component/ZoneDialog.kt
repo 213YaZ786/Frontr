@@ -34,7 +34,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.foundation.text.input.maxLength
+import androidx.compose.foundation.text.input.maxLengthReject
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -60,7 +60,7 @@ import kotlin.math.roundToInt
 /**
  * A dialog of the app: Material's AlertDialog, made of glass when glass is on,
  * like every zone. The fill and the tonal elevation give way to the glass,
- * whose rim draws the edge. Every dialog goes through here.
+ * inside the dialog's shape, with no rim. Every dialog goes through here.
  *
  * Shared across the apps of this base: edit Modules/shared, then run sync.sh.
  */
@@ -483,7 +483,7 @@ private fun blurView(view: android.view.View, radius: Float) {
 
 /**
  * A dialog's pane. Over the blurred screen ([blur] on): a tint of alpha 0.72 by day, 0.62 by night
- * (was 0.6 and 0.4, still too clear over a busy list), its rim soft; tint from Kyant0/AndroidLiquidGlass's
+ * (was 0.6 and 0.4, still too clear over a busy list), no rim; tint from Kyant0/AndroidLiquidGlass's
  * DialogContent.kt containerColor. Blur off (below Android 12): the pane fully opaque in the theme's surfaceContainerHigh
  * (the recipe's background alpha 255, source.android.com/docs/core/display/window-blurs), so text never
  * sits on a sharp busy screen.
@@ -499,8 +499,9 @@ fun Modifier.dialogGlass(shape: Shape, look: com.frontr.app.ui.glass.GlassLook, 
             look.dark -> solid.copy(alpha = 0.62f)
             else -> solid.copy(alpha = 0.72f)
         }
+        // The tint alone, inside the shape: no rim (Suite U19, 2026-12-03). No shadow either: Material's
+        // AlertDialog has a tonal elevation and no shadow at rest, and its tone is this surfaceContainerHigh.
         drawOutline(outline, fill)
-        drawOutline(outline, com.frontr.app.ui.glass.rimBrush(look, size.height), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.4f * density))
     }
 }
 
@@ -580,7 +581,8 @@ fun DialogNameField(
         textStyle = LocalTextStyle.current.copy(textAlign = TextAlign.Start),
         keyboardOptions = keyboardOptions,
         onKeyboardAction = { onDone() },
-        inputTransformation = InputTransformation.maxLength(255),
+        // maxLength's own behaviour (an edit past 255 refused) under its Compose 1.13 name.
+        inputTransformation = InputTransformation.maxLengthReject(255),
         modifier = modifier.fillMaxWidth().focusRequester(requester)
     )
 }

@@ -14,7 +14,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -313,6 +312,9 @@ fun FeedScreen(
                 // not ported: FeedScreen (the screen is this file's own, only the footer is taken)
                 // not ported: simpleAnimatedContentSample (the sample's function; its AnimatedContent is used here, inline)
                 // not ported: foo, bar, baz (the sample's own demo functions)
+                // The fades read the theme's expressive effects springs (Suite U19, 2026-12-03).
+                // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#MotionScheme
+                val motionScheme = MaterialTheme.motionScheme
                 val footer = when {
                     loadingMore -> FeedFooter.Loading
                     canMore -> if (pagingFailed) FeedFooter.Retry else FeedFooter.More
@@ -325,7 +327,7 @@ fun FeedScreen(
                     AnimatedContent(
                         targetState = footer,
                         transitionSpec = {
-                            (fadeIn(tween(210, delayMillis = 90)) togetherWith fadeOut(tween(90)))
+                            (fadeIn(motionScheme.defaultEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec()))
                                 .using(SizeTransform(clip = false) { _, _ -> snap() })
                         },
                         label = "feedFooter"

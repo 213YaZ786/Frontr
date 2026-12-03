@@ -112,6 +112,11 @@ class DialogLinesScreenshotTest : ScreenshotBase() {
     @Test
     fun deleteFolder() = capture("folders_delete_dialog", window = true) { DeleteFolderDialog("Tech", 2, {}, {}) }
 
+    // "Glass effects" off: stock Material 3 (Suite U19); deleteFolder with ScreenshotBase's plain.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/DialogLinesScreenshotTest.kt#deleteFolder
+    @Test
+    fun deleteFolderPlain() = capture("folders_delete_dialog", window = true, plain = true) { DeleteFolderDialog("Tech", 2, {}, {}) }
+
     @Test
     fun deleteFolderOneAndEmpty() = onPhone {
         drawn { DeleteFolderDialog("Tech", 1, {}, {}) }

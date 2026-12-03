@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -273,14 +274,14 @@ internal data class DropdownMenuPositionProvider(
 // group's corners where it touches them and is square in the middle.
 // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Menu.kt#DropdownMenuGroup
 // not ported: DropdownMenuGroupContentPadding (2 dp above and below, the very margin the user refused), the shape morph on
-// hover (shapeByInteraction, the inactive shape, the interaction source), the tonal and shadow elevation and the border (the
-// glass pane draws its own rim and shadow)
+// hover (shapeByInteraction, the inactive shape, the interaction source), the tonal elevation and the border (no border on
+// glass, Suite U19); its shadowElevation is MenuDefaults.ShadowElevation, drawn by the pane as Surface does
 @Composable
 internal fun DropdownMenuGroup(index: Int, count: Int, content: @Composable () -> Unit) {
     val shape: Shape = segmentedShape(index, count)
-    FloatingPane(shape = shape, modifier = Modifier.fillMaxWidth()) {
+    FloatingPane(shape = shape, modifier = Modifier.fillMaxWidth(), shadowElevation = MenuDefaults.ShadowElevation) {
         // Over the dimmed screen in a window of its own there is nothing to blur: the body is the theme's high container,
-        // as in the pictures, and the pane draws the rim and the shadow.
+        // as in the pictures, under Material's menu shadow.
         Column(Modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh, shape)) {
             content()
         }

@@ -114,16 +114,20 @@ fun SetupTileGrid(tiles: List<SetupTile>) {
         val style = MaterialTheme.typography.labelLarge
         val measurer = rememberTextMeasurer()
         val density = LocalDensity.current
+        // The widest word measured at the floor the names may shrink to (ReadableMinSize at the current font scale), as
+        // SettingsTileGrid since cf32dc3: the columns never count on a size under it, so "Notifications" gets fewer
+        // columns at the 200 % font, never a cut.
         val wordPx = remember(tiles.map { it.name }, style, density) {
             tiles.maxOfOrNull { tile ->
                 tile.name.split(' ').filter { it.isNotEmpty() }
-                    .maxOfOrNull { measurer.measure(it, style, softWrap = false, maxLines = 1).size.width } ?: 0
+                    .maxOfOrNull { measurer.measure(it, style.copy(fontSize = ReadableMinSize), softWrap = false, maxLines = 1).size.width } ?: 0
             } ?: 0
         }
         // The tile's own padding is 12 dp each side.
         val wordNeed = with(density) { wordPx.toDp() } + 24.dp
         val cellMin = maxOf(160.dp, wordNeed)
         val fit = (maxWidth / cellMin).toInt()
+        // Two columns whenever the widest word fits in half the width; fewer only when it does not.
         val columns = (if (fit < 2 && (maxWidth - 12.dp) / 2 >= wordNeed) 2 else fit).coerceIn(1, 4)
         val cell = (maxWidth - 12.dp * (columns - 1)) / columns
         val nameSize = rememberGroupLabelSize(tiles.map { it.name }, style, cell - 24.dp)

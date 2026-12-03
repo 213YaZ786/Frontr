@@ -4,8 +4,6 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.RenderEffect
 import android.graphics.Shader
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -81,6 +79,9 @@ fun LoadingMark(
     // TURN_MILLIS: the dots gather three times in it (phase) and turn once (angle).
     // https://github.com/213YaZ786/MTGA/blob/main/app/src/main/java/com/mtga/app/ui/component/LoadingMark.kt#LoadingMark
     // (not ported: the feathers, FEATHERS, FALL_MILLIS, drawFeather, FeatherInk, FeatherArt: Frontr draws its three dots)
+    // The glide to a gesture's progress moves the dots: the theme's fast spatial spring (Suite U19, 2026-12-03).
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#MotionScheme
+    val motionScheme = MaterialTheme.motionScheme
     val currentProgress by rememberUpdatedState(progress)
     val clock = remember { Animatable(if (running) 0f else pullClock(currentProgress())) }
     LaunchedEffect(running) {
@@ -95,7 +96,7 @@ fun LoadingMark(
             }
         } else {
             // A gesture's progress is the clock's phase that gathers the dots as far.
-            snapshotFlow { pullClock(currentProgress()) }.collectLatest { clock.animateTo(it, tween(90, easing = LinearEasing)) }
+            snapshotFlow { pullClock(currentProgress()) }.collectLatest { clock.animateTo(it, motionScheme.fastSpatialSpec()) }
         }
     }
 

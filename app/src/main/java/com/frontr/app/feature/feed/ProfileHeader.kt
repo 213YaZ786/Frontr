@@ -4,8 +4,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -29,6 +27,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ShapeDefaults
@@ -199,25 +198,41 @@ internal fun ProfileHeader(
 // The height is a minimum, so a 200 % label never breaks it.
 // not ported: ContainerShapeSquare and the Selected shapes (no toggle here), disabled and elevation tokens.
 // not ported: textStyleFor (its one case here, titleMedium from the medium height up, is the Text's style below)
+// Once followed, its only border is OutlinedButton's own (Suite U19, 2026-12-03): outlinedButtonBorder's width and colour.
+// https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Button.kt#outlinedButtonBorder
+// The press morph and the fades read the theme's motion scheme; Button's own morph takes DefaultEffects "to prevent any
+// bounce in this component", so the corner does too.
+// https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Button.kt#L252-L260
+// https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#MotionScheme
 @Composable
 private fun FollowButton(following: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val motionScheme = MaterialTheme.motionScheme
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val density = LocalDensity.current
     val height = ButtonMediumContainerHeight
-    // ContainerShapeRound (CornerFull) morphs to PressedContainerShape (CornerMedium = ShapeDefaults.Medium) with a spring.
+    // ContainerShapeRound (CornerFull) morphs to PressedContainerShape (CornerMedium = ShapeDefaults.Medium).
     val full = with(density) { height.toPx() / 2 }
     val medium = ShapeDefaults.Medium.topStart.toPx(Size(full * 2, full * 2), density)
     val corner by animateFloatAsState(
         targetValue = if (pressed) medium else full,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = 380f),
+        animationSpec = motionScheme.defaultEffectsSpec(),
         label = "followCorner"
     )
+    val border = ButtonDefaults.outlinedButtonBorder(enabled = true)
     // Same hue, alpha only: a fade to Color.Transparent would pass through grey.
-    val container by animateColorAsState(if (following) colors.primary.copy(alpha = 0f) else colors.primary, tween(200), label = "followContainer")
-    val line by animateColorAsState(if (following) colors.outline else colors.outline.copy(alpha = 0f), tween(200), label = "followLine")
-    val contentColor by animateColorAsState(if (following) colors.primary else colors.onPrimary, tween(200), label = "followContent")
+    val container by animateColorAsState(
+        if (following) colors.primary.copy(alpha = 0f) else colors.primary,
+        motionScheme.defaultEffectsSpec(),
+        label = "followContainer"
+    )
+    val borderAlpha by animateFloatAsState(if (following) 1f else 0f, motionScheme.defaultEffectsSpec(), label = "followLine")
+    val contentColor by animateColorAsState(
+        if (following) colors.primary else colors.onPrimary,
+        motionScheme.defaultEffectsSpec(),
+        label = "followContent"
+    )
     Row(
         Modifier
             .heightIn(min = height)
@@ -232,7 +247,7 @@ private fun FollowButton(following: Boolean, onClick: () -> Unit) {
             .drawBehind {
                 val outline = RoundedCornerShape(corner).createOutline(size, layoutDirection, this)
                 drawOutline(outline, container)
-                drawOutline(outline, line, style = Stroke(ButtonMediumOutlineWidth.toPx() * 2f))
+                drawOutline(outline, border.brush, alpha = borderAlpha, style = Stroke(border.width.toPx() * 2f))
             }
             .clickable(
                 interactionSource = interactionSource,
@@ -250,7 +265,7 @@ private fun FollowButton(following: Boolean, onClick: () -> Unit) {
         AnimatedContent(
             targetState = following,
             transitionSpec = {
-                (fadeIn(tween(110, delayMillis = 90)) togetherWith fadeOut(tween(90)))
+                (fadeIn(motionScheme.defaultEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec()))
                     .using(SizeTransform(clip = false))
             },
             label = "followLabel"
@@ -275,7 +290,6 @@ private val ButtonMediumContainerHeight: Dp = 56.dp
 private val ButtonMediumIconLabelSpace: Dp = 8.dp
 private val ButtonMediumIconSize: Dp = 24.dp
 private val ButtonMediumLeadingSpace: Dp = 24.dp
-private val ButtonMediumOutlineWidth: Dp = 1.dp
 
 // https://github.com/bluesky-social/social-app/blob/main/src/screens/Profile/Header/layout.ts#PROFILE_BANNER_HEIGHT
 // Shell.tsx GrowableAvatar (top 104, left 10, width 94, size 90)

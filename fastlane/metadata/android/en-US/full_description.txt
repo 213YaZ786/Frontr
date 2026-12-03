@@ -1,0 +1,9 @@
+Frontr reads public Reddit communities, with no account, no tracking and no ads.
+
+Follow subreddits without a Reddit account: your list stays on your phone. Home is your own front page, the newest posts of every subreddit you follow, sorted into folders if you like.
+
+Open a post to read it with its comments. View pictures and videos full screen and save them. Posts you have seen stay readable offline.
+
+You choose what each subreddit brings (Best, Hot, New, Rising or Top), whether new posts are checked in the background, and the look: light, dark, pure black, text size, your wallpaper's colours.
+
+Frontr reads the same public pages Reddit shows anyone without an account. Nothing else leaves your phone.

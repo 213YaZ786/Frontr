@@ -199,12 +199,20 @@ internal fun Avatar(
     sharedKey: String? = null
 ) {
     val shape = if (LocalDisplayPrefs.current.squareAvatars) RoundedCornerShape(size * 0.22f) else CircleShape
+    // Ported from https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/ListTokens.kt#ItemLeadingAvatarColor
+    // A letter disc takes Material's avatar roles (ItemLeadingAvatarColor primaryContainer, ItemLeadingAvatarLabelColor
+    // onPrimaryContainer), so it stands out on a card where a neutral disc was lost. Under a picture the disc stays
+    // neutral, so a transparent icon is not tinted by the accent.
+    // not ported: ItemLeadingAvatarLabelFont (the letter keeps titleMedium sized from the tile, see below),
+    // ItemLeadingAvatarShape (the shape follows the square avatars setting), ItemLeadingAvatarSize (callers give theirs).
+    val itemLeadingAvatarColor = if (url != null) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.primaryContainer
+    val itemLeadingAvatarLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
     Box(
         modifier = Modifier
             .size(size)
             .let { if (sharedKey != null) it.sharedPostElement("avatar-$sharedKey") else it }
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            .background(itemLeadingAvatarColor),
         contentAlignment = Alignment.Center
     ) {
         if (url != null) {
@@ -220,16 +228,41 @@ internal fun Avatar(
             // https://android.googlesource.com/platform/packages/apps/Contacts/+/refs/heads/main/src/com/android/contacts/lettertiles/LetterTileDrawable.java#draw
             // so at 200 % text the letter stays inside its circle. Here the dp are given back as sp by dividing by the
             // font scale. not ported: drawLetterTile's centring on the glyph's exact bounds (sRect.exactCenterY), the
-            // line box centres the letter; its colour by name (Frontr keeps the theme's).
+            // line box centres the letter. The letter is the name's own, past its "r/" or "u/" (avatarLetter).
             val letter = (size.value * 0.67f / LocalDensity.current.fontScale).sp
-            Text(
-                name.take(1).uppercase(),
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = letter, lineHeight = letter),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            avatarLetter(name)?.let { mLetter ->
+                Text(
+                    mLetter.toString(),
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = letter, lineHeight = letter),
+                    color = itemLeadingAvatarLabelColor
+                )
+            }
         }
     }
 }
+
+// Ported from https://android.googlesource.com/platform/packages/apps/Contacts/+/refs/heads/main/src/com/android/contacts/lettertiles/LetterTileDrawable.java#setLetterAndColorFromContactDetails
+// with the same file's isEnglishLetter. Contacts draws the display name's first character, upper case, when it is a
+// letter, else no letter. Every Reddit name starts with its kind ("r/", "u/"), the same on every row, so that prefix
+// is skipped; past it the first letter or digit is taken, since a name may start with an underscore or a digit
+// (r/3Dprinting). Null draws no letter.
+// not ported: setLetterAndColorFromContactDetails's colour half, pickColor, getColor, setColor (the disc takes the theme's avatar role, one colour for every name), draw, drawBitmap, drawLetterTile, getBitmapForContactType, setAlpha, setColorFilter, getOpacity, setScale, setOffset, setLetter, setContactType, setIsCircular, getAdaptiveIconScale (Avatar draws the tile in Compose)
+internal fun avatarLetter(displayName: String?): Char? {
+    var mLetter: Char? = null
+    if (displayName != null && displayName.length > 0) {
+        val kind = displayName.length > 1 && displayName[1] == '/' && (displayName[0] == 'r' || displayName[0] == 'u')
+        for (i in (if (kind) 2 else 0) until displayName.length) {
+            val c = displayName[i]
+            if (isEnglishLetter(c) || Character.isDigit(c)) {
+                mLetter = Character.toUpperCase(c)
+                break
+            }
+        }
+    }
+    return mLetter
+}
+
+private fun isEnglishLetter(c: Char): Boolean = ('A' <= c && c <= 'Z') || ('a' <= c && c <= 'z')
 
 @Composable
 private fun NameRow(
@@ -573,7 +606,8 @@ private fun isSmallPreview(url: String): Boolean {
 @Composable
 private fun LinkCardText(card: LinkCard, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        card.destination?.let {
+        // A link to a site's home has the host for its title too: the host is then said once, as the title.
+        card.destination?.takeIf { it != card.title }?.let {
             Text(
                 it,
                 style = MaterialTheme.typography.labelSmall,

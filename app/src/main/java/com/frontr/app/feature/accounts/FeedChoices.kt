@@ -1,7 +1,6 @@
 package com.frontr.app.feature.accounts
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -11,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,12 +53,14 @@ internal fun FeedChoiceChips(
 }
 
 /** A chip that gives a little under the finger, with a tick: it is the reader's own action. */
+// The give reads the theme's fast spatial spring (Suite U19, 2026-12-03).
+// https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#MotionScheme
 @Composable
 private fun ChoiceChip(label: String, icon: ImageVector, onClick: () -> Unit) {
     val haptics = rememberHaptics()
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.92f else 1f, spring(dampingRatio = 0.5f, stiffness = 600f), label = "chip")
+    val scale by animateFloatAsState(if (pressed) 0.92f else 1f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "chip")
     AssistChip(
         onClick = { haptics.tick(); onClick() },
         label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },

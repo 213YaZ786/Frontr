@@ -33,7 +33,7 @@ import org.robolectric.annotation.GraphicsMode
  * post (FeedScreen: the real ProfileHeader, then 0.5f).
  * Pictures: empty_views_liked_draft, _archived_, _folder_no_subs_, _folder_no_posts_, _all_none_ (Home), _subs_none_,
  * _subs_folder_ (Subreddits), _search_none_ (Search), _saved_media_, _sub_page_; each with its _edge_font200 and
- * _edge_narrow.
+ * _edge_narrow. Beside them saved_media_draft, the same real SavedMediaScreen with files on disk (point 74).
  * https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/EmptyViewsDraftScreenshotTest.kt#EmptyViewsDraftScreenshotTest
  * not ported: HomeEmpty (its A2Capsule was HomeTopDraftScreenshotTest's copy of Home's top; Home's banner is private to
  * TimelineScreen, so the state is drawn alone where the list puts it)
@@ -138,6 +138,36 @@ class EmptyViewsDraftScreenshotTest : ScreenshotBase() {
     @Test
     fun savedMediaEdge() = captureEdge("empty_views_saved_media_draft", interact = awaiting("Nothing saved yet")) {
         SavedMediaScreen(onBack = {}, onOpenPost = {})
+    }
+
+    // Saved media with files on disk (requests.md point 74: the title bare and pinned, the subs under it), the real
+    // screen reading the folder OfflineMedia lists, named as OfflineMedia.name writes them: handle__postId__index.ext.
+    // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/core/media/OfflineMedia.kt#name
+    private fun seedSavedMedia() {
+        val context = compose.activity.applicationContext
+        val folder = java.io.File(context.getExternalFilesDir(null) ?: context.filesDir, "media").apply { mkdirs() }
+        listOf(
+            "android__1pq7aa__0.jpg" to 2_400_000L,
+            "android__1pq7aa__1.jpg" to 1_850_000L,
+            "android__1pn2bb__0.mp4" to 14_200_000L,
+            "grapheneos__1pr0cc__0.jpg" to 640_000L,
+            "astronomy__1pk9dd__0.jpg" to 5_300_000L
+        ).forEach { (name, bytes) ->
+            // A sparse file of that length: the screen reads only its size.
+            java.io.RandomAccessFile(java.io.File(folder, name), "rw").use { it.setLength(bytes) }
+        }
+    }
+
+    @Test
+    fun savedMediaFull() {
+        seedSavedMedia()
+        capture("saved_media_draft", interact = awaiting("r/android")) { SavedMediaScreen(onBack = {}, onOpenPost = {}) }
+    }
+
+    @Test
+    fun savedMediaFullEdge() {
+        seedSavedMedia()
+        captureEdge("saved_media_draft", interact = awaiting("r/android")) { SavedMediaScreen(onBack = {}, onOpenPost = {}) }
     }
 
     // The Activity log's empty page is drawn by ActivityLogGutterDraftScreenshotTest with the real screen.

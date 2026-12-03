@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -208,14 +209,24 @@ fun HoldMenu(
             val bottomLimit = window.height - bars.getBottom(density) - edge
             val msgTop = bounds.top.roundToInt()
             val msgH = bounds.height.roundToInt()
-            // The lift below (scale 1.05 around the centre, 4 dp up) draws the item beyond its bounds: graphicsLayer
+            // The lift below (scale up to 1.05 around the centre, 4 dp up) draws the item beyond its bounds: graphicsLayer
             // changes only the drawing, never the layout (TransformOrigin.Center,
             // https://developer.android.com/develop/ui/compose/graphics/draw/modifiers). Its top edge rises by half the
             // growth plus 4 dp, its bottom edge drops by half the growth less 4 dp; the gaps are kept beyond those
             // edges, else a tall item at 200 % touches the reactions bar.
             val rise4 = with(density) { 4.dp.roundToPx() }
-            val liftTop = (msgH * 0.025f).roundToInt() + rise4
-            val liftBottom = ((msgH * 0.025f).roundToInt() - rise4).coerceAtLeast(0)
+            // The lift's scale is capped so the copy is never wider than the window less a 16 dp gutter on each side:
+            // a card as wide as the list lifts a little narrower instead, inside the gutter; its growth sets the gaps.
+            val gutter = with(density) { 16.dp.toPx() }
+            val liftScale = if (window.width > 0 && bounds.width > 0f) minOf(1.05f, (window.width - 2 * gutter) / bounds.width) else 1.05f
+            val growth = (msgH * (liftScale - 1f) / 2f).roundToInt()
+            val liftTop = growth + rise4
+            val liftBottom = (growth - rise4).coerceAtLeast(0)
+            // Lifted, the copy's edges are brought inside the gutter when they would cross it (a bubble near an edge),
+            // the shift growing with the lift so the copy still starts exactly on the original.
+            val liftedLeft = bounds.center.x - bounds.width * liftScale / 2f
+            val liftedRight = bounds.center.x + bounds.width * liftScale / 2f
+            val inward = (gutter - liftedLeft).coerceAtLeast(0f) - (liftedRight - (window.width - gutter)).coerceAtLeast(0f)
             // What goes above the item's lifted top: the reactions bar and its gap, or only the lift.
             val headH = if (reactions != null) rowSize.height + gap + liftTop else liftTop
             val total = bottomLimit - top
@@ -239,9 +250,10 @@ fun HoldMenu(
                     .size(with(density) { bounds.width.toDp() }, with(density) { shownH.toDp() })
                     .graphicsLayer {
                         alpha = if (ready) 1f else 0f
-                        val s = 1f + 0.05f * rise.value
+                        val s = 1f + (liftScale - 1f) * rise.value
                         scaleX = s
                         scaleY = s
+                        translationX = if (window.width > 0) inward * rise.value else 0f
                         translationY = -4.dp.toPx() * rise.value
                     }
                     // Cut short, the end fades out instead of ending on a hard line: the layer is drawn offscreen and a
@@ -277,14 +289,19 @@ fun HoldMenu(
             if (reactions != null) {
                 ZoneSurface(
                     shape = CircleShape,
-                    shadowElevation = 6.dp,
+                    // Material's menu shadow, with glass off (a glass zone draws none, Suite U19).
+                    shadowElevation = androidx.compose.material3.MenuDefaults.ShadowElevation,
                     modifier = Modifier
                         .offset { IntOffset(xFor(rowSize.width), rowY) }
                         .onSizeChanged { rowSize = it }
                         .graphicsLayer { alpha = if (ready) fade.value else 0f }
                         .popIn(0)
                 ) {
-                    Row(Modifier.padding(horizontal = 6.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         reactions.forEachIndexed { i, emoji ->
                             val hop = remember { Animatable(1f) }
                             LaunchedEffect(Unit) {
@@ -294,8 +311,10 @@ fun HoldMenu(
                             val on = emoji in chosen
                             Box(
                                 Modifier
-                                    // fixed size: a round touch target holding one emoji, a single glyph that never wraps
-                                    .size(44.dp)
+                                    // A 44 dp touch target at least, growing with its emoji at a large font (the 200 % font):
+                                    // defaultMinSize applies the minimum only where the Row leaves the size free.
+                                    // https://github.com/androidx/androidx/blob/androidx-main/compose/foundation/foundation-layout/src/commonMain/kotlin/androidx/compose/foundation/layout/Size.kt#defaultMinSize
+                                    .defaultMinSize(minWidth = ReactionCellMin, minHeight = ReactionCellMin)
                                     .graphicsLayer {
                                         translationY = hop.value * 10.dp.toPx()
                                         alpha = 1f - hop.value
@@ -319,8 +338,8 @@ fun HoldMenu(
                         // Any other emoji, from Android's picker: shown only when the caller gives both the action and its icon.
                         if (onMoreReactions != null && moreIcon != null) {
                             Box(
-                                // fixed size: a round touch target holding one icon, no text
-                                Modifier.size(44.dp).clickable(
+                                // The emoji's cell minimum, centred on the row as they grow.
+                                Modifier.defaultMinSize(minWidth = ReactionCellMin, minHeight = ReactionCellMin).clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = rememberSparklePress(CircleShape),
                                     onClickLabel = "More reactions"
@@ -439,6 +458,9 @@ private fun HoldPalette(
 
 // GlassMenu.kt's MenuWidth (private there): the grouped menu's width.
 private val HoldMenuWidth = 280.dp
+
+// A reaction's cell at the least, the round 44 dp the bar's cells had; an emoji larger than it widens its cell.
+private val ReactionCellMin = 44.dp
 
 // Material 3 Expressive's default spatial spring, the tokens MotionScheme.expressive() builds its defaultSpatialSpec from
 // (ExpressiveMotionTokens is internal to material3).

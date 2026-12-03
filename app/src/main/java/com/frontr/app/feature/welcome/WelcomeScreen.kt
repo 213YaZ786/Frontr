@@ -86,6 +86,7 @@ import com.frontr.app.ui.component.LoadingMark
 import com.frontr.app.ui.component.SelectableDropdownMenuItem
 import com.frontr.app.ui.component.SetupTile
 import com.frontr.app.ui.component.SetupTileGrid
+import com.frontr.app.ui.component.StartCookie
 import com.frontr.app.ui.icon.FrontrIcons
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
@@ -407,6 +408,8 @@ internal fun WelcomeContent(tiles: List<SetupTile>, reopened: Boolean, onStart: 
                 Spacer(Modifier.height(24.dp))
                 SetupTileGrid(steps)
                 Spacer(Modifier.height(40.dp))
+                // The panes kit's StartCookie: its morph is the library's MorphPolygonShape (start, end, progress).
+                // https://github.com/androidx/androidx/blob/androidx-main/compose/foundation/foundation/src/commonMain/kotlin/androidx/compose/foundation/shape/MorphPolygonShape.kt#MorphPolygonShape
                 StartCookie(description = if (reopened) "Done" else "Start", onClick = onStart)
                 Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
             }

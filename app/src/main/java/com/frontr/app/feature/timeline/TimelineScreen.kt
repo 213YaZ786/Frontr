@@ -31,9 +31,7 @@ import com.frontr.app.ui.component.rememberRefreshHaptics
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import com.frontr.app.ui.component.LoadingMark
 import androidx.compose.material3.FloatingActionButtonDefaults
-import androidx.compose.foundation.border
 import com.frontr.app.ui.component.EmptyZone
-import com.frontr.app.ui.component.boldBorder
 import com.frontr.app.ui.component.BoldIconButton
 import com.frontr.app.ui.component.BoldButton
 import com.frontr.app.ui.component.LocalDockPadding
@@ -56,7 +54,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.fadeOut
@@ -570,8 +567,11 @@ private enum class FooterKind { Loading, Failed, More, End }
 // not ported: FooterKind's doc and the TimelineScreen (the screen is this file's own, only the footer's states are taken)
 // not ported: simpleAnimatedContentSample (the sample's function; its AnimatedContent is used here, inline)
 // not ported: foo, bar, baz (the sample's own demo functions)
+// The fades read the theme's expressive effects springs (Suite U19, 2026-12-03).
+// https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#MotionScheme
 @Composable
 private fun TimelineFooter(state: TimelineUiState, onLoadMore: () -> Unit, modifier: Modifier = Modifier) {
+    val motionScheme = MaterialTheme.motionScheme
     val kind = when {
         state.loadingMore -> FooterKind.Loading
         state.pagingFailed -> FooterKind.Failed
@@ -587,7 +587,7 @@ private fun TimelineFooter(state: TimelineUiState, onLoadMore: () -> Unit, modif
         AnimatedContent(
             targetState = kind,
             transitionSpec = {
-                (fadeIn(tween(210, delayMillis = 90)) togetherWith fadeOut(tween(90)))
+                (fadeIn(motionScheme.defaultEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec()))
                     .using(SizeTransform(clip = false) { _, _ -> snap() })
             },
             label = "timelineFooter"

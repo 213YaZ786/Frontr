@@ -51,7 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.frontr.app.di.appModule
 import com.frontr.app.feature.settings.SettingsIcons
-import com.frontr.app.feature.welcome.StartCookie
+import com.frontr.app.ui.component.StartCookie
 import com.frontr.app.ui.component.LoadingMark
 import com.frontr.app.ui.component.SetupTile
 import com.frontr.app.ui.component.SetupTileGrid

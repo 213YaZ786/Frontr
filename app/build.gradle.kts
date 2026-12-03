@@ -12,7 +12,8 @@ plugins {
 
 android {
     namespace = "com.frontr.app"
-    // 37 because Compose 1.12 compiles against it. targetSdk is 37 since
+    // Compose 1.13 and Material 3 1.5 need API 37.1 or newer: AGP 9's compileSdk spec with its minor level.
+    // targetSdk is 37 since
     // 2.4.0, after reading every Android 17 change for apps targeting it.
     // What applies to Frontr: certificate transparency and Encrypted Client
     // Hello turn on for its https connections (stricter, nothing to change),
@@ -21,7 +22,9 @@ android {
     // resizability limits (Frontr sets none). Widgets, contacts, SMS, Bluetooth,
     // local network, native code loading and reflection on MessageQueue or
     // static final fields are not used.
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "com.frontr.app"

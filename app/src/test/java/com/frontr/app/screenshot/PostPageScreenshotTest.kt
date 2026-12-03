@@ -109,6 +109,11 @@ class PostPageScreenshotTest : ScreenshotBase() {
     @Test
     fun withComments() = capture("post_page_comments") { Page(ready(lines)) }
 
+    // "Glass effects" off: stock Material 3 (Suite U19); withComments with ScreenshotBase's plain.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/PostPageScreenshotTest.kt#withComments
+    @Test
+    fun withCommentsPlain() = capture("post_page_comments", plain = true) { Page(ready(lines)) }
+
     @Test
     fun none() = capture("post_page_none") { Page(ready(emptyList()), postWithoutComments) }
 

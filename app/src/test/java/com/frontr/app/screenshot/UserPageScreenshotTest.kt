@@ -79,6 +79,19 @@ class UserPageScreenshotTest : ScreenshotBase() {
     @Test
     fun page() = capture("user_page") { UserPage(feed(listOf(DraftPosts[0], comment, DraftPosts[2]))) }
 
+    // A sub's page, followed (Follow drawn as Material's outlined button), "Glass effects" off: stock Material 3 (Suite
+    // U19); page with a sub's feed and ScreenshotBase's plain.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/UserPageScreenshotTest.kt#page
+    @Test
+    fun subPagePlain() = capture("sub_page", plain = true) {
+        UserPage(
+            feed(listOf(DraftPosts[0], DraftPosts[2])).copy(handle = "android", displayName = "Android"),
+            handle = "Android",
+            isUser = false,
+            following = true
+        )
+    }
+
     @Test
     fun empty() = capture("user_page_empty") { UserPage(feed(emptyList())) }
 
@@ -90,15 +103,15 @@ class UserPageScreenshotTest : ScreenshotBase() {
 
     // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/feed/FeedScreen.kt#FeedScreen
     @Composable
-    private fun UserPage(feed: Feed) {
+    private fun UserPage(feed: Feed, handle: String = "pixelfan", isUser: Boolean = true, following: Boolean = false) {
         val readable = LocalReadableInset.current
         val header: @Composable () -> Unit = {
             ProfileHeader(
-                handle = "pixelfan",
-                isUser = true,
+                handle = handle,
+                isUser = isUser,
                 name = feed.displayName,
                 feed = feed,
-                isFollowing = false,
+                isFollowing = following,
                 onToggleFollow = {},
                 onOpenAvatar = {},
                 onOpenBanner = {}
