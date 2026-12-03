@@ -46,6 +46,11 @@ class FrontrApplication : Application() {
         // schedule honest after an app update or a settings change made while
         // the worker was cancelled.
         val koin = org.koin.core.context.GlobalContext.get()
+        // Before any activity reads the cache: done once, on the main thread, so Home's first read can never see a
+        // post stored before the sensitive mark was read. Later starts only read the flag.
+        if (!koin.get<SettingsStore>().current.storedPostsSwept) {
+            kotlinx.coroutines.runBlocking { sweepStoredPosts(koin.get(), koin.get()) }
+        }
         // Old posts go at launch, not only when their account is next fetched,
         // and their saved media goes with them. One retention, one sweep.
         koin.get<CoroutineScope>(named("appScope")).launch {
@@ -68,6 +73,22 @@ class FrontrApplication : Application() {
                 settings.current.syncIntervalMinutes,
                 settings.current.syncOnWifiOnly
             )
+        }
+    }
+
+    companion object {
+        // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsViewModel.kt#clearSavedPosts
+        // (cache.clear(), then the store's update of a flag, as its setters write theirs).
+        // not ported: measureStorage (no Storage page is open at the start) and viewModelScope (run at the start instead).
+        /**
+         * Once per install: every stored post goes (FeedCache.clear), then the flag is set, so a post kept by a
+         * version that did not read the sensitive mark is never shown; the next read stores posts with their mark.
+         * Liked and Archived (marks.json) and the read marks keep their own files.
+         */
+        internal suspend fun sweepStoredPosts(store: SettingsStore, cache: FeedCache) {
+            if (store.current.storedPostsSwept) return
+            cache.clear()
+            store.update { it.copy(storedPostsSwept = true) }
         }
     }
 }

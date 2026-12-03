@@ -114,14 +114,14 @@ internal object RedditParser {
      * a comment from its `<shreddit-profile-comment>`: the part up to the next such element is its own.
      */
     fun profileItems(html: String): List<Post> {
-        val found = PROFILE_TAG.findAll(html).toList()
+        val found = tagRuns(html, PROFILE_TAG)
         val seen = mutableSetOf<String>()
         return found.mapIndexedNotNull { i, m ->
-            val a = attributes(m.groupValues[2])
-            val item = if (m.groupValues[1].equals("shreddit-post", ignoreCase = true)) {
+            val a = attributes(m.attributes)
+            val item = if (m.name.equals("shreddit-post", ignoreCase = true)) {
                 post(a, html, body = null)
             } else {
-                profileComment(a, html.substring(m.range.last + 1, found.getOrNull(i + 1)?.range?.first ?: html.length))
+                profileComment(a, html.substring(m.last + 1, found.getOrNull(i + 1)?.first ?: html.length))
             }
             item?.takeIf { seen.add(it.id) }
         }
@@ -294,13 +294,13 @@ internal object RedditParser {
         val lines = mutableListOf<CommentLine>()
         // A page read back from the web engine may hold a part twice.
         val seen = mutableSetOf<String>()
-        for (m in TREE_TAG.findAll(html)) {
-            val a = attributes(m.groupValues[2])
-            if (m.groupValues[1].equals("shreddit-comment", ignoreCase = true)) {
+        for (m in tagRuns(html, TREE_TAG)) {
+            val a = attributes(m.attributes)
+            if (m.name.equals("shreddit-comment", ignoreCase = true)) {
                 val depth = a["depth"]?.toIntOrNull() ?: at?.depth ?: 0
                 comment(a, html, sub)?.takeIf { seen.add(it.id) }?.let { lines.add(CommentLine.Reply(it, depth)) }
             } else {
-                more(a, html, m.range.last)?.takeIf { seen.add(it.cursor) }?.let(lines::add)
+                more(a, html, m.last)?.takeIf { seen.add(it.cursor) }?.let(lines::add)
             }
         }
         if (at == null) return lines
@@ -567,9 +567,40 @@ internal object RedditParser {
      * tried every way, each quoted value with spaces read as one attribute or
      * as several, twice per attribute (RedditParserFuzzTest, "attribute flood").
      */
-    fun tags(html: String, name: String): List<Map<String, String>> =
-        Regex("<$name((?:\\s+[^\\s=>/<]+(?:=(?>\"[^\"]*\"|'[^']*'|[^\\s<>]+))?)*)\\s*/?>", RegexOption.IGNORE_CASE)
-            .findAll(html).map { attributes(it.groupValues[1]) }.toList()
+    // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/data/reddit/RedditParser.kt#tags
+    // (the same tag read another way). The one regex's repeated group recursed once per attribute in
+    // java.util.regex, so a tag of some 100,000 attributes overflowed the stack. Now each tag's start is found, its
+    // attributes walked one after the other with BARE_ATTRIBUTE (anchored, \G), then its end read where the walk
+    // stopped. The regex's backtracking never gave fewer attributes than the walk takes (after a whole attribute comes
+    // a space and a name, never the tag's end), so every tag reads as before. Each step is a lookingAt on a region,
+    // which never scans past where it starts: no failed find runs to the page's end.
+    fun tags(html: String, name: String): List<Map<String, String>> {
+        val start = Regex("<$name", RegexOption.IGNORE_CASE).toPattern().matcher(html)
+        val walk = BARE_ATTRIBUTE.toPattern().matcher(html)
+        val end = TAG_END.toPattern().matcher(html)
+        val found = ArrayList<Map<String, String>>()
+        var from = 0
+        while (from <= html.length && start.find(from)) {
+            val listStart = start.end()
+            var at = listStart
+            while (true) {
+                walk.region(at, html.length)
+                if (!walk.lookingAt()) break
+                at = walk.end()
+            }
+            end.region(at, html.length)
+            if (end.lookingAt()) {
+                found += attributes(html.substring(listStart, at))
+                from = end.end()
+            } else {
+                from = start.start() + 1
+            }
+        }
+        return found
+    }
+
+    // A tag's end after its attributes, as the old regex closed it.
+    private val TAG_END = Regex("\\s*/?>")
 
     private fun attributes(raw: String): Map<String, String> {
         val named = ATTRIBUTE.findAll(raw).associate { it.groupValues[1].lowercase() to decode(it.groupValues[2]) }
@@ -616,15 +647,44 @@ internal object RedditParser {
     /** A url(...) in a style, with the property it is set on, if any. */
     private val BANNER_URL = Regex("""(?:(--[a-z-]+)\s*:\s*)?url\(([^)]+)\)""")
     private val BANNER_SIZES = listOf("--large-banner", "--x-large-banner", "--medium-banner", "--small-banner")
-    private val TREE_TAG = Regex(
-        "<(shreddit-comment|faceplate-partial)((?:\\s+[^\\s=>/<]+(?:=(?>\"[^\"]*\"|'[^']*'|[^\\s<>]+))?)*)\\s*/?>",
-        RegexOption.IGNORE_CASE
-    )
+    // The start of a thread's two elements; tagRuns walks the rest of each tag.
+    private val TREE_TAG = Regex("<(shreddit-comment|faceplate-partial)", RegexOption.IGNORE_CASE)
     // A user's page holds posts and comments in one order: the two elements found in one walk, as TREE_TAG does for a thread.
-    private val PROFILE_TAG = Regex(
-        "<(shreddit-post|shreddit-profile-comment)((?:\\s+[^\\s=>/<]+(?:=(?>\"[^\"]*\"|'[^']*'|[^\\s<>]+))?)*)\\s*/?>",
-        RegexOption.IGNORE_CASE
-    )
+    private val PROFILE_TAG = Regex("<(shreddit-post|shreddit-profile-comment)", RegexOption.IGNORE_CASE)
+
+    /** One opening tag found by [tagRuns]: its name as written, its attribute list, where it starts and its `>`. */
+    private class TagRun(val name: String, val attributes: String, val first: Int, val last: Int)
+
+    // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/data/reddit/RedditParser.kt#tags
+    // (the walk tags() now does, for TREE_TAG's and PROFILE_TAG's names). Their old regexes held the same repeated
+    // group, recursing once per attribute: a comment's or a profile's tag of 100,000 attributes overflowed the stack.
+    // Each tag's start is found, its attributes walked with BARE_ATTRIBUTE (anchored, \G) by lookingAt on a region,
+    // then its end read where the walk stopped, so every tag reads as the regex read it, with no recursion and no scan
+    // past a step. [start] matches `<` and the name, the name in group 1.
+    private fun tagRuns(html: String, start: Regex): List<TagRun> {
+        val open = start.toPattern().matcher(html)
+        val walk = BARE_ATTRIBUTE.toPattern().matcher(html)
+        val end = TAG_END.toPattern().matcher(html)
+        val found = ArrayList<TagRun>()
+        var from = 0
+        while (from <= html.length && open.find(from)) {
+            val listStart = open.end()
+            var at = listStart
+            while (true) {
+                walk.region(at, html.length)
+                if (!walk.lookingAt()) break
+                at = walk.end()
+            }
+            end.region(at, html.length)
+            if (end.lookingAt()) {
+                found += TagRun(open.group(1), html.substring(listStart, at), open.start(), end.end() - 1)
+                from = end.end()
+            } else {
+                from = open.start() + 1
+            }
+        }
+        return found
+    }
     // The thread's title: the link inside the comment's h2. `[^<>]*` only, as everywhere in this parser.
     private val H2_LINK = Regex("<h2\\b[^<>]*>\\s*<a\\b[^<>]*>([^<>]*)</a>", setOf(RegexOption.IGNORE_CASE))
     // Where a comment's thread is: /r/<sub>/ or /user/<name>/ (a thread on a profile) at the start of its address.

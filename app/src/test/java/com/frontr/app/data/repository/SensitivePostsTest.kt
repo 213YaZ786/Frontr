@@ -171,4 +171,29 @@ class SensitivePostsTest {
         // Nothing but Reddit's pages was asked for: no media address.
         assertTrue(requested.all { it.startsWith("https://www.reddit.com/") })
     }
+
+    // The start's sweep (requests.md point 76), as FrontrApplication runs it: posts stored by a version that did not
+    // read the mark go once, the flag is set, and posts stored afterwards survive a second start. Liked and Archived
+    // keep their copies. FrontrApplication.sweepStoredPosts, from the published clearSavedPosts:
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsViewModel.kt#clearSavedPosts
+    @Test
+    fun `posts stored before the marks are dropped once, not twice`() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val store = com.frontr.app.data.settings.SettingsStore(context)
+        val marks = com.frontr.app.data.marks.PostMarks(context)
+        cache.write(Feed("examples", "r/Examples", listOf(stored("old2", 0)), "www.reddit.com", 1))
+        marks.toggleLike(stored("old2", 0))
+        assertFalse(store.current.storedPostsSwept)
+
+        com.frontr.app.FrontrApplication.sweepStoredPosts(store, cache)
+        assertTrue(cache.allPosts().isEmpty())
+        assertNull(cache.read("examples"))
+        assertTrue(store.current.storedPostsSwept)
+        assertTrue(com.frontr.app.data.settings.SettingsStore(context).current.storedPostsSwept)
+        assertTrue(marks.marks.value.isLiked("t3_old2"))
+
+        cache.write(Feed("examples", "r/Examples", listOf(stored("new1", 2)), "www.reddit.com", 1))
+        com.frontr.app.FrontrApplication.sweepStoredPosts(store, cache)
+        assertEquals(listOf("t3_new1"), cache.allPosts().map { it.id })
+    }
 }

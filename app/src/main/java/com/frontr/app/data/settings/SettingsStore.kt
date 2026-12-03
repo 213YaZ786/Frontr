@@ -109,7 +109,12 @@ data class Settings(
      * name. An unknown name in the file falls back to the default (coerceInputValues in the store's Json).
      * https://github.com/213YaZ786/MTGA/blob/main/app/src/main/java/com/mtga/app/data/settings/SettingsStore.kt#Settings
      */
-    val launchRefresh: SyncFrequency = defaultSyncFrequency
+    val launchRefresh: SyncFrequency = defaultSyncFrequency,
+    /**
+     * The stored posts were swept once for the sensitive mark: a version before it kept posts with no mark read, and
+     * one that no refresh reads again would stay shown. False on an install that predates it, so the sweep runs once.
+     */
+    val storedPostsSwept: Boolean = false
 )
 
 /**

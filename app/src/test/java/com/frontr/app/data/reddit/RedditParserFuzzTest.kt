@@ -247,6 +247,63 @@ class RedditParserFuzzTest {
         assertNull(RedditParser.nextPage(""))
     }
 
+    // The deep tag (requests.md point 76): one post's tag of 100,000 attributes, closed, then the same tag never closed.
+    // The old tags() regex recursed once per attribute and overflowed the stack here (RedditApi.readPage caught it);
+    // the walk reads it with no catch, in the per call bound of vibb's PduFuzzTest, as the test above:
+    // https://github.com/palchrb/vibb-launcher/blob/main/launcher/app/src/test/java/com/kidslauncher/mdm/sms/mms/PduFuzzTest.kt#PduFuzzTest
+    @Test(timeout = 60_000)
+    fun `a tag of 100,000 attributes reads without overflowing, closed or not`() {
+        val flood = " a=\"b c d\"".repeat(100_000)
+        val closed = "<shreddit-post permalink=\"/r/Examples/comments/fff666/a/\" id=\"t3_fff666\" post-title=\"Flood\"" +
+            " subreddit-name=\"Examples\" subreddit-prefixed-name=\"r/Examples\" author=\"someone\"$flood>\n</shreddit-post>\n" + nextPage
+        val open = "<shreddit-post id=\"t3_fff667\"$flood\n" + nextPage
+        for ((input, expected) in listOf(closed to 1, open to 0)) {
+            val t0 = System.nanoTime()
+            val tags = RedditParser.tags(input, "shreddit-post")
+            val posts = RedditParser.posts(input)
+            val took = System.nanoTime() - t0
+            println("RedditParserFuzzTest flood: ${input.length} chars, $expected tag, ${took / 1_000_000} ms")
+            assertEquals(expected, tags.size)
+            assertEquals(expected, posts.size)
+            if (expected == 1) assertEquals("t3_fff666", tags.single()["id"])
+            assertNotNull(RedditParser.nextPage(input))
+            assertTrue("the flood took ${took / 1_000_000} ms", took < 2_000_000_000L)
+        }
+    }
+
+    // The same deep tag for the thread's and the profile's walks (requests.md point 76): a comment's tag, a profile's
+    // post and a profile's comment of 100,000 attributes, closed and never closed, read with no catch under the same
+    // per call bound of vibb's PduFuzzTest:
+    // https://github.com/palchrb/vibb-launcher/blob/main/launcher/app/src/test/java/com/kidslauncher/mdm/sms/mms/PduFuzzTest.kt#PduFuzzTest
+    @Test(timeout = 60_000)
+    fun `a comment's or a profile's tag of 100,000 attributes reads without overflowing, closed or not`() {
+        val flood = " a=\"b c d\"".repeat(100_000)
+        val text = "\n<div id=\"t1_c9-comment-rtjson-content\" slot=\"comment\"><div><p>Deep</p></div></div>\n</shreddit-comment>\n"
+        val comment = "<shreddit-comment author=\"eps\" depth=\"0\" permalink=\"/r/Examples/comments/eee555/comment/c9/\" score=\"3\"$flood"
+        val post = "<shreddit-post permalink=\"/r/Examples/comments/fff668/a/\" id=\"t3_fff668\" post-title=\"Flood\"" +
+            " subreddit-name=\"Examples\" subreddit-prefixed-name=\"r/Examples\" author=\"spez\"$flood"
+        val profileComment = "<shreddit-profile-comment href=\"/r/Examples/comments/fff669/a/comment/c10/\"$flood"
+        val cases = listOf(
+            Triple("comment closed", "$comment>$text", 1),
+            Triple("comment open", "$comment\n$text", 0),
+            Triple("profile post closed", "$post>\n</shreddit-post>\n", 1),
+            Triple("profile post open", "$post\n</shreddit-post>\n", 0),
+            Triple("profile comment closed", "$profileComment>\n</shreddit-profile-comment>\n", -1),
+            Triple("profile comment open", "$profileComment\n</shreddit-profile-comment>\n", 0)
+        )
+        for ((name, input, expected) in cases) {
+            val t0 = System.nanoTime()
+            val read = if (name.startsWith("comment")) RedditParser.comments(input, "examples").size else RedditParser.profileItems(input).size
+            RedditParser.feed(input, "user-spez", nowMillis = 1_000)
+            RedditParser.conversation(input)
+            val took = System.nanoTime() - t0
+            println("RedditParserFuzzTest flood, $name: ${input.length} chars, $read read, ${took / 1_000_000} ms")
+            // -1: a profile comment's own fields are not given here, so only its reading without a throw is checked.
+            if (expected >= 0) assertEquals(name, expected, read)
+            assertTrue("$name took ${took / 1_000_000} ms", took < 2_000_000_000L)
+        }
+    }
+
     private companion object {
         const val PER_SEED = 5_000
     }
