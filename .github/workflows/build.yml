@@ -84,7 +84,10 @@ jobs:
 
       # Unsigned: a pull request sees no secret. A failing test stops the run.
       - name: Build and test
-        run: gradle --stacktrace assembleDebug assembleRelease testDebugUnitTest
+        # CodeQL reads the compiler at work: a task taken from Gradle's build
+        # cache is not seen and the analysis fails (GitHub's "Cached components
+        # not detected"), so this build never reads the cache.
+        run: gradle --stacktrace --no-build-cache assembleDebug assembleRelease testDebugUnitTest
 
       - name: Analyze with CodeQL
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4
@@ -303,7 +306,10 @@ jobs:
       # A failing test stops the release like a failing compile.
       - name: Build and test
         if: ${{ steps.signing.outputs.ready == 'true' }}
-        run: gradle --stacktrace assembleDebug assembleRelease testDebugUnitTest
+        # CodeQL reads the compiler at work: a task taken from Gradle's build
+        # cache is not seen and the analysis fails (GitHub's "Cached components
+        # not detected"), so this build never reads the cache.
+        run: gradle --stacktrace --no-build-cache assembleDebug assembleRelease testDebugUnitTest
 
       - name: Analyze with CodeQL
         if: ${{ steps.signing.outputs.ready == 'true' }}
