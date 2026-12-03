@@ -1,0 +1,12 @@
+Nouveau
+Les publications et communautés que Reddit marque NSFW ne sont jamais affichées.
+Un spoiler reste masqué tant que vous ne l'affichez pas.
+Un lien X, Bluesky ou LinkedIn s'ouvre dans MTGA, Yiḍ ou LinkedOut.
+Apparence Material 3 Expressive, sans bordures de verre.
+
+Corrections
+Les noms et les titres s'affichent en entier.
+Une page ne commence plus sous son titre.
+
+Sécurité
+Une page faite pour surcharger le lecteur ne le bloque plus.

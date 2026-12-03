@@ -1,0 +1,12 @@
+New
+Posts and communities Reddit marks NSFW are never shown.
+A spoiler stays covered until you tap Show.
+A link to X, Bluesky or LinkedIn opens in MTGA, Yiḍ or LinkedOut.
+Material 3 Expressive look, no glass borders.
+
+Fixes
+Names and titles are shown whole.
+A page no longer starts under its title.
+
+Security
+A page made to overload the reader no longer stops it.
