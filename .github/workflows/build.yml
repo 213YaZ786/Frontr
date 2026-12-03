@@ -377,7 +377,10 @@ jobs:
         run: |
           APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)apksigner"
           "$APKSIGNER" verify --print-certs --verbose "release/Frontr-$VERSION.apk" | tee signature.txt
-          CERT_SHA256="$(grep -oP 'Signer #1 certificate SHA-256 digest: \K[0-9a-f]+' signature.txt)"
+          # apksigner names the signer by its scheme since build-tools 37
+          # ("V2 Signer:", "Signer #1" before); the rest of the line is the
+          # same (apksig, ApkSignerTool#printCertificate).
+          CERT_SHA256="$(grep -v '^Source Stamp' signature.txt | grep -oP 'certificate SHA-256 digest: \K[0-9a-f]{64}' | sort -u | paste -sd ' ' -)"
           if [ -z "$CERT_SHA256" ]
           then
             echo "::error::No signing certificate found in the release APK"
