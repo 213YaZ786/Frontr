@@ -31,9 +31,12 @@
     <uses-permission android:name="com.yaz.store.permission.DOOR" />
 
     <!-- Package visibility (https://developer.android.com/training/package-visibility) without QUERY_ALL_PACKAGES:
-         Store only (StoreLink's header). -->
+         Store (StoreLink's header) and our other readers, whose links the link sheet opens in them (OurReaders). -->
     <queries>
         <package android:name="com.yaz.store" />
+        <package android:name="com.mtga.app" />
+        <package android:name="com.yid.app" />
+        <package android:name="com.linkedout.app" />
     </queries>
 
     <application

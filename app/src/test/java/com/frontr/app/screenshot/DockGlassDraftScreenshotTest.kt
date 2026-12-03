@@ -82,6 +82,11 @@ class DockGlassDraftScreenshotTest : ScreenshotBase() {
     @Test
     fun b() = capture("dock_glass_draft_b") { Feed(alpha = 0.25f) }
 
+    // Glass effects off: the dock as Material's floating toolbar (its container, shape and elevation), on the phone.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/FloatingToolbar.kt#FloatingToolbarDefaults
+    @Test
+    fun nowPlain() = capture("dock_glass_draft_now", plain = true) { Feed(alpha = null) }
+
     @Test
     fun nowEdge() = captureEdge("dock_glass_draft_now") { Feed(alpha = null) }
 

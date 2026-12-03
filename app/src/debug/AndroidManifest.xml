@@ -4,5 +4,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <queries>
         <package android:name="com.yaz.store.debug" />
+        <!-- Our other readers' debug builds, for the link sheet in a debug build (OurReaders). -->
+        <package android:name="com.mtga.app.debug" />
+        <package android:name="com.yid.app.debug" />
+        <package android:name="com.linkedout.app.debug" />
     </queries>
 </manifest>
