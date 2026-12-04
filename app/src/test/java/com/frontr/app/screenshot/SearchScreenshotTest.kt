@@ -1,6 +1,9 @@
 package com.frontr.app.screenshot
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.frontr.app.core.model.Post
 import com.frontr.app.core.model.PostStats
@@ -107,4 +110,41 @@ class SearchScreenshotTest : ScreenshotBase() {
 
     @Test
     fun nomatchEdge() = captureEdge("search_screen_nomatch", interact = ::settle) { Search("zzzz", emptyList()) }
+
+    // Point 82 (4): the field empty over the recent searches, the newest first, the longest one a whole question; then
+    // the same in Arabic, right to left. Written as this class's empty() above, the list given to SearchContent as
+    // Now in Android's RecentSearchesBodyPreview gives its queries
+    // (https://github.com/android/nowinandroid/blob/main/feature/search/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/search/impl/SearchScreen.kt#RecentSearchesBodyPreview).
+    private val recentSearchQueries = listOf(
+        "android 17 beta", "grapheneos", "how to sideload an app on android without the play store and keep it updated",
+        "pixel battery drain", "linux"
+    )
+
+    private val arabicQueries = listOf("أندرويد ١٧ تجريبي", "غرافين", "كيف أثبت تطبيقا دون متجر بلاي وأبقيه محدثا", "بطارية")
+
+    @Composable
+    private fun Recent(queries: List<String>) {
+        SearchContent(
+            state = SearchUiState(query = "", loaded = true, savedCount = 1_204, results = emptyList()),
+            typed = "",
+            showCounts = true,
+            onQueryChange = {},
+            onOpenPost = {},
+            onOpenFeed = {},
+            onDownload = { _, _ -> },
+            focusRequest = false,
+            recentSearchQueries = queries
+        )
+    }
+
+    @Test
+    fun recent() = capture("search_recent", interact = ::settle) { Recent(recentSearchQueries) }
+
+    @Test
+    fun recentEdge() = captureEdge("search_recent", interact = ::settle) { Recent(recentSearchQueries) }
+
+    @Test
+    fun recentArabic() = capture("search_recent_arabic", interact = ::settle) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { Recent(arabicQueries) }
+    }
 }

@@ -26,6 +26,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.animation.animateContentSize
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.animation.AnimatedVisibility
@@ -41,6 +43,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -77,12 +81,16 @@ fun PostCard(
     showStats: Boolean = true,
     /** Arrived since the last visit and not yet scrolled past. */
     unread: Boolean = false,
+    /** Already read (ReadMarks): in a feed the title and the body are dimmed; the post's own page leaves it false. */
+    read: Boolean = false,
     /** Opens the sub of a post when its header is tapped; null leaves the header without a tap. */
     onOpenProfile: ((String) -> Unit)? = null,
     /** Opens the user whose name "u/author," shows on a post's header; null leaves the name without a tap. */
     onOpenUser: ((String) -> Unit)? = null,
     /** The words typed in Search, marked in the title and the text; empty marks nothing. */
     marks: String = "",
+    /** In a feed a body longer than [MAX_POST_LINES] is cut there with Show more; the post's own page passes false. */
+    limitLines: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val compact = LocalDisplayPrefs.current.compact
@@ -97,6 +105,9 @@ fun PostCard(
     // A spoiler's Show, for as long as the screen lives (rememberSaveable by the post's id, so a list that scrolls it
     // away keeps it), never across launches. Held here so the long press's copy of the card shows what the card shows.
     var override by rememberSaveable(post.id) { mutableStateOf(false) }
+    // A long body opened by Show more, kept per post as the spoiler's Show is, and shared with the long press's copy:
+    // Magisk's `var expanded by rememberSaveable(item.module.base.name)` (ModuleScreen.kt#ModuleItem, below).
+    var expanded by rememberSaveable(post.id) { mutableStateOf(false) }
     // Ported from https://github.com/213YaZ786/LinkedOut/blob/main/app/src/main/java/com/linkedout/app/ui/component/PostCard.kt#PostCard
     // (local checkout, commit 6f8bbce and after) and MTGA's PostCard: the zone is drawn twice, itself as SMS's
     // ThreadScreen.kt draws its bubble: in place, and again as the held copy without click handlers. [outer] places
@@ -153,9 +164,21 @@ fun PostCard(
             val isPost = post.id.startsWith("t3_")
             val title = if (isPost) post.text.substringBefore("\n\n").trim() else ""
             val body = if (isPost) post.text.substringAfter("\n\n", "").trim() else post.text
+            // A read post's title, as Infinity's onBindViewHolder (AGPL-3.0, this part stays under it):
+            // https://github.com/Docile-Alligator/Infinity-For-Reddit/blob/master/app/src/main/java/ml/docilealligator/infinityforreddit/adapters/PostRecyclerViewAdapter.java#L678-L690
+            // `if (mHandleReadPost && post.isRead()) titleTextView.setTextColor(mReadPostTitleColor)`: here the theme's
+            // onSurfaceVariant on the title and the body; the name line, the media and the counts keep their colours.
+            // not ported: setItemViewBackgroundColor (the card's ground stays the zone's), mDisplaySubredditName's icon
+            // load through Glide (the card's Avatar draws the sub's icon already), getItem and currentPosition (a list row)
+            val readPostTitleColor = if (read) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified
             if (title.isNotBlank()) {
                 // Ported from https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/ui/ui-text/samples/src/main/java/androidx/compose/ui/text/samples/AnnotatedStringBuilderSamples.kt#AnnotatedStringBuilderWithStyleSample
-                Text(rememberMarkedText(title, marks), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    rememberMarkedText(title, marks),
+                    color = readPostTitleColor,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
 
             // A spoiler keeps its title; its body, media and link card wait under ContentHider's pane until Show. Hidden,
@@ -169,7 +192,50 @@ fun PostCard(
                 childContainerStyle = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)
             ) {
                 if (body.isNotBlank()) {
-                    Text(rememberMarkedText(body, marks), style = MaterialTheme.typography.bodyLarge)
+                    // A long text folded, as Magisk's module card folds its description (GPL-3.0, this part stays under
+                    // it): `maxLines = if (expanded) Int.MAX_VALUE else 3` in a box of animateContentSize, a tap toggling
+                    // `expanded = !expanded`.
+                    // https://github.com/topjohnwu/Magisk/blob/70d233cae2f0/app/apk/src/main/java/com/topjohnwu/magisk/ui/module/ModuleScreen.kt#L286-L365
+                    // The limit is Bluesky's feed's (MAX_POST_LINES, 25 lines), the spring the theme's motion scheme.
+                    // https://github.com/bluesky-social/social-app/blob/main/src/lib/constants.ts#MAX_POST_LINES
+                    // not ported: FEEDBACK_FORM_URL, GIF_KLIPY_FEATURED, GIF_KLIPY_SEARCH (Bluesky's own services)
+                    // not ported: IS_PROD_SERVICE, IS_TEST_USER (Bluesky's own accounts)
+                    // not ported: LINK_FAVICON_PROXY, LINK_META_PROXY (Bluesky's own proxies)
+                    // not ported: PROD_DEFAULT_FEED, STAGING_DEFAULT_FEED (Bluesky's own feeds)
+                    // The action shows only once the text overflows, as Thunderbird's BannerInlineItem shows its Learn
+                    // more from onSupportingTextOverflow (Apache-2.0); open, Show less folds it back.
+                    // https://github.com/thunderbird/thunderbird-android/blob/main/feature/notification/api/src/androidMain/kotlin/net/thunderbird/feature/notification/api/ui/BannerInlineNotificationListHost.kt#BannerInlineItem
+                    // not ported: BannerInlineItem (its overflow flag and its conditional action are taken here, inline)
+                    // not ported: Thunderbird's banner actions and test tags; Magisk's Card, its Switch, infoAlpha,
+                    // strikeThrough, the notice and the version line (ModuleItem's own rows)
+                    val colorScheme = MaterialTheme.colorScheme
+                    var lineCount by remember(body) { mutableIntStateOf(0) }
+                    var hasSupportingTextOverflowed by remember(body) { mutableStateOf(false) }
+                    val showMore = limitLines && showsMoreAction(expanded, lineCount, hasSupportingTextOverflowed)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateContentSize(animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = rememberMarkedText(body, marks),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (read) colorScheme.onSurfaceVariant else Color.Unspecified,
+                            overflow = TextOverflow.Clip,
+                            maxLines = if (expanded || !limitLines) Int.MAX_VALUE else MAX_POST_LINES,
+                            onTextLayout = {
+                                lineCount = it.lineCount
+                                hasSupportingTextOverflowed = it.hasVisualOverflow
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (showMore) {
+                            QuietButton(onClick = { if (!copy) expanded = !expanded }) {
+                                Text(if (expanded) "Show less" else "Show more")
+                            }
+                        }
+                    }
                 }
 
                 if (post.media.isNotEmpty()) {
@@ -201,7 +267,10 @@ fun PostCard(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = if (compact) 3.dp else 5.dp)
                 .then(actions.tracker),
-            Modifier.combinedClickable(onClick = { tap.tick(); onClick() }, onLongClick = actions::open),
+            // TalkBack says "Read" in the card's state, as the title's colour shows it.
+            Modifier
+                .combinedClickable(onClick = { tap.tick(); onClick() }, onLongClick = actions::open)
+                .then(if (read) Modifier.semantics { stateDescription = "Read" } else Modifier),
             false
         )
         // The copy plays no film of its own: the inline player stays in the card below it.
@@ -824,3 +893,22 @@ internal fun relativeTime(millis: Long): String {
         else -> "${days / 7}w"
     }
 }
+
+/** Bluesky's MAX_POST_LINES: a feed's card shows at most this many lines of a post's text before Show more. */
+// https://github.com/bluesky-social/social-app/blob/main/src/lib/constants.ts#MAX_POST_LINES
+// not ported: FEEDBACK_FORM_URL, GIF_KLIPY_FEATURED, GIF_KLIPY_SEARCH (Bluesky's own services)
+// not ported: IS_PROD_SERVICE, IS_TEST_USER (Bluesky's own accounts)
+// not ported: LINK_FAVICON_PROXY, LINK_META_PROXY (Bluesky's own proxies)
+// not ported: PROD_DEFAULT_FEED, STAGING_DEFAULT_FEED (Bluesky's own feeds)
+const val MAX_POST_LINES = 25
+
+/**
+ * Whether a card's text carries its action: folded ([expanded] false, Magisk's flag, GPL-3.0) only when the text
+ * overflows its [MAX_POST_LINES], as Thunderbird's BannerInlineItem shows Learn more only once
+ * hasSupportingTextOverflowed (Show more); opened, while the whole text is longer than the limit (Show less).
+ * https://github.com/topjohnwu/Magisk/blob/70d233cae2f0/app/apk/src/main/java/com/topjohnwu/magisk/ui/module/ModuleScreen.kt#L286-L365
+ * https://github.com/thunderbird/thunderbird-android/blob/main/feature/notification/api/src/androidMain/kotlin/net/thunderbird/feature/notification/api/ui/BannerInlineNotificationListHost.kt#BannerInlineItem
+ * not ported: BannerInlineItem (its banner, actions and test tags; only its overflow test is taken)
+ */
+internal fun showsMoreAction(expanded: Boolean, lineCount: Int, hasSupportingTextOverflowed: Boolean): Boolean =
+    if (expanded) lineCount > MAX_POST_LINES else hasSupportingTextOverflowed

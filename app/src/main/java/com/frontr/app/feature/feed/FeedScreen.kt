@@ -62,6 +62,7 @@ import com.frontr.app.ui.component.PostCard
 import com.frontr.app.ui.component.FoldedPost
 import com.frontr.app.data.mute.MutedWordStore
 import com.frontr.app.data.mute.mutedWordIn
+import com.frontr.app.data.read.ReadMarks
 import com.frontr.app.ui.component.PullRevealBox
 import com.frontr.app.ui.component.rememberInlineTarget
 import org.koin.androidx.compose.koinViewModel
@@ -118,6 +119,10 @@ fun FeedScreen(
     val settings by settingsStore.settings.collectAsState()
     val mutedWords by koinInject<MutedWordStore>().items.collectAsState()
     var revealed by remember { mutableStateOf(setOf<String>()) }
+    // The posts Home has seen go by, dimmed here too (point 82); unknown until the file is read.
+    val readMarks: ReadMarks = koinInject()
+    val readIds by readMarks.read.collectAsState()
+    val marksReady by readMarks.readyState.collectAsState()
     val listState = rememberLazyListState()
     // Post id, attachments, start index. The id is what lets the viewer find
     // a saved copy, and it is empty for the avatar, which belongs to no post.
@@ -299,6 +304,7 @@ fun FeedScreen(
                 }
                 PostCard(
                     post = post,
+                    read = marksReady && post.id in readIds,
                     onClick = { onOpenPost(post) },
                     onOpenProfile = onOpenFeed.takeIf { !post.authorHandle.equals(handle, ignoreCase = true) },
                     // The user's own page does not open itself again.

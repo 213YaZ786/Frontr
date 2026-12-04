@@ -114,7 +114,9 @@ data class Settings(
      * The stored posts were swept once for the sensitive mark: a version before it kept posts with no mark read, and
      * one that no refresh reads again would stay shown. False on an install that predates it, so the sweep runs once.
      */
-    val storedPostsSwept: Boolean = false
+    val storedPostsSwept: Boolean = false,
+    /** Search's recent searches, the newest first, at most ten; on the phone only (point 82). */
+    val recentSearches: List<String> = emptyList()
 )
 
 /**

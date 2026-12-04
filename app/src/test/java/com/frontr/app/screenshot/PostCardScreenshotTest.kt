@@ -5,7 +5,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.frontr.app.core.model.MediaItem
@@ -90,6 +96,73 @@ class PostCardScreenshotTest : ScreenshotBase() {
         kind = PostKind.REPLY,
         stats = PostStats(likes = 57)
     )
+
+    // A text post as long as Reddit's release threads run: a title, then thirty-two lines of notes.
+    private val longText = Post(
+        id = "t3_1lmnop",
+        authorHandle = "grapheneos",
+        authorName = "r/GrapheneOS",
+        relatedHandle = "strcat",
+        text = "Changelog for the December release\n\n" + listOf(
+            "Tags for every supported device are out now.", "Highlights of this release:",
+            "- full monthly security patch level", "- kernel updated to the latest LTS branch",
+            "- Vanadium updated with the newest fixes", "- the camera app gains a new night mode",
+            "- improved battery life on the newest phones", "- the network permission toggle covers more APIs",
+            "- the storage scopes picker remembers its folder", "- contact scopes work with more apps",
+            "- the sandboxed Play services layer is updated", "- auto reboot can be set in minutes",
+            "- the USB-C port can turn off while locked", "- the PIN scramble option is on more screens",
+            "- duress PIN wipes faster on every device", "- Wi-Fi privacy uses new random addresses",
+            "- the Bluetooth timeout has more choices", "- exploit protection compatibility mode per app",
+            "- hardened memory allocator fixes", "- the app installer shows more about updates",
+            "- the system updater resumes faster", "- the info app explains each new feature",
+            "- the PDF viewer opens larger files", "- the TalkBack labels of the dock are clearer",
+            "- the keyboard learns nothing by default", "- the clock app keeps alarms through reboots",
+            "- several translations are updated", "- many small fixes across the system",
+            "Read the full notes on the project's site.", "Thanks to everyone who tested the beta.",
+            "Report any problem in the issue tracker.", "Enjoy the release."
+        ).joinToString("\n"),
+        publishedAtMillis = now - 5 * 60 * 60 * 1000,
+        permalink = "https://www.reddit.com/r/GrapheneOS/comments/1lmnop/changelog_for_the_december_release/",
+        stats = PostStats(replies = 230, likes = 4_800)
+    )
+
+    // Point 82's pictures, each written as this class's cards()
+    // (https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/PostCardScreenshotTest.kt#cards):
+    // fixed data handed to the real card, ScreenshotBase's capture; [interact] scrolls and taps before the picture, as
+    // Roborazzi's captureRoboImage after performClick (https://github.com/takahirom/roborazzi/blob/main/README.md).
+    // (1) a post already read beside one not read, in the feed as Home lays them out.
+    @Test
+    fun read() = capture("home_read") {
+        Column(Modifier.fillMaxSize().systemBarsPadding()) {
+            Spacer(Modifier.height(8.dp))
+            PostCard(post = unread, onClick = {}, onOpenLink = {}, onDownload = {}, unread = true)
+            PostCard(post = textPost.copy(text = textPost.text + "\n\nThe update is rolling out over the week."), onClick = {}, onOpenLink = {}, onDownload = {}, read = true)
+        }
+    }
+
+    // (2) the long text folded at 25 lines with Show more, then opened with Show less; the page scrolled to the action.
+    @Composable
+    private fun LongText() {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).systemBarsPadding()) {
+            Spacer(Modifier.height(8.dp))
+            PostCard(post = longText, onClick = {}, onOpenLink = {}, onDownload = {})
+        }
+    }
+
+    @Test
+    fun longTextFolded() = capture("home_long_text", interact = {
+        compose.onNodeWithText("Show more").performScrollTo()
+        compose.waitForIdle()
+    }) { LongText() }
+
+    @Test
+    fun longTextOpen() = capture("home_long_text_open", interact = {
+        compose.onNodeWithText("Show more").performScrollTo().performClick()
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        compose.onNodeWithText("Show less").performScrollTo()
+        compose.waitForIdle()
+    }) { LongText() }
 
     @Test
     fun cards() = capture("home_cards") {

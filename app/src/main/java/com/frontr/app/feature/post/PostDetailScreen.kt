@@ -352,6 +352,8 @@ private fun ConversationView(
             onDownload = { downloader.download(it, item.authorHandle, item.permalink) },
             showStats = settings.showCounts,
             onOpenMedia = { index -> viewing = item to index },
+            // The post's own page always shows the whole text (point 82).
+            limitLines = false,
             modifier = modifier
         )
     }

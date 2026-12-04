@@ -128,6 +128,8 @@ fun TimelineScreen(
     onOpenFeed: (String) -> Unit,
     onOpenSearch: () -> Unit,
     onOpenFolders: () -> Unit,
+    /** Raised by a tap on Home's tab while Home is shown: the list goes back to its top (FrontrApp's go). */
+    scrollToTop: Int = 0,
     viewModel: TimelineViewModel = koinViewModel()
 ) {
     val loaded by viewModel.state.collectAsState()
@@ -191,6 +193,8 @@ fun TimelineScreen(
         places = koinInject<FeedPlaces>(),
         enabled = settings.keepPlace && special == null
     )
+    // Jerboa's lazyListState.animateScrollToItem(0) on its Home tab tapped again (FrontrApp's go cites it).
+    LaunchedEffect(scrollToTop) { if (scrollToTop > 0) listState.animateScrollToItem(0) }
 
     val scope = rememberCoroutineScope()
     var viewing by remember { mutableStateOf<Pair<Post, Int>?>(null) }
@@ -508,6 +512,8 @@ fun TimelineScreen(
                             // means read: a border flashed on every card for
                             // one frame at launch would be worse than none.
                             unread = marksReady && post.id !in readIds,
+                            // Dimmed once read (point 82), on Home, a folder, Liked and Archived alike.
+                            read = marksReady && post.id in readIds,
                             onClick = { onOpenPost(post) },
                             onOpenProfile = onOpenFeed,
                             onOpenUser = { name -> RedditLink.userUrl(name)?.let(uriHandler::openUri) },
