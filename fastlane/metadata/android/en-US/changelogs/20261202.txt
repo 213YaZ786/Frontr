@@ -1,0 +1,14 @@
+New
+Tap a comment to fold it with its replies.
+A round button jumps to the next comment.
+Find a word in a post's comments.
+A dot marks the comments that came since your last visit.
+Hold a comment to copy or share it.
+A read post is dimmed; a very long text folds with Show more.
+Tap the tab you are on to go back to the top.
+Recent searches, each removable.
+Put a subreddit on your home screen.
+Back follows your thumb.
+
+Fixes
+A liked or archived post that Reddit marks sensitive goes.

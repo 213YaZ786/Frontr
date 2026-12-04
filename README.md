@@ -13,6 +13,9 @@ Read public Reddit communities on Android, with no account, no tracking and no a
 - **Follow Popular** (type popular) for what is popular in your country, or another one, or everywhere.
 - **Sort subreddits into folders** and switch Home between them from the folder menu at the top.
 - **Open a post** to read it with its first comments, copy its text, share it or open it on Reddit.
+- **Read long threads easily**: tap a comment to fold it with its replies, jump to the next comment, find a word in the comments, and see at a glance the post's author and the comments that came since your last visit.
+- **Put a subreddit on your home screen**, and find your recent searches again.
+- **Nothing sensitive**: posts and communities Reddit marks NSFW are never shown; a spoiler stays covered until you show it.
 - **View pictures and videos** full screen, zoom in, and save them to your phone.
 - **Read offline.** Posts you have seen are saved on the phone and stay readable without a connection. Their pictures and videos can be saved automatically too.
 - **Get notified** of new posts, with an optional check in the background.

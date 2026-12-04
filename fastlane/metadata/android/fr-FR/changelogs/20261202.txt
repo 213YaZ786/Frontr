@@ -1,0 +1,11 @@
+Nouveau
+Touchez un commentaire pour le replier avec ses réponses.
+Un bouton rond passe au commentaire suivant ; appui long pour le précédent.
+Recherche d'un mot dans les commentaires.
+Un point marque les commentaires arrivés depuis votre dernière visite.
+Appui long sur un commentaire pour le copier ou le partager.
+Publication lue atténuée ; texte très long replié.
+Touchez l'onglet affiché pour revenir en haut.
+Recherches récentes.
+Un subreddit sur l'écran d'accueil.
+Le retour suit votre pouce.
