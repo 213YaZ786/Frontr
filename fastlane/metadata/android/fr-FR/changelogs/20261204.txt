@@ -1,0 +1,3 @@
+Corrections
+Une publication ou un commentaire en arabe se lit de droite à gauche.
+Le nom d'un utilisateur reste entier en arabe.

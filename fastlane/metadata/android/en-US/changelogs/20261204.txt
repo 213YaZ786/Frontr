@@ -1,0 +1,3 @@
+Fixes
+A post or a comment in Arabic reads from the right.
+A user's name stays whole in Arabic.
