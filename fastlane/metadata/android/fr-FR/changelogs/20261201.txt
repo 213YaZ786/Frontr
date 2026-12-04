@@ -1,0 +1,2 @@
+Corrections
+La page d'une publication s'affiche jusqu'en haut de l'écran pendant le défilement.
