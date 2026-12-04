@@ -338,6 +338,20 @@ object FrontrIcons {
             .build()
     }
 
+    // https://github.com/google/material-design-icons/blob/master/symbols/android/add_to_home_screen/materialsymbolsrounded/add_to_home_screen_24px.xml#add_to_home_screen
+    // (its viewport 960, white fill and autoMirrored, as ContentCopy above is written)
+    val AddToHomeScreen: ImageVector by lazy {
+        val pathData = "M320,920Q287,920 263.5,896.5Q240,873 240,840L240,720Q240,703 251.5,691.5Q263,680 280,680Q297,680 308.5,691.5Q320,703 320,720L320,720L720,720L720,240L320,240L320,240Q320,257 308.5,268.5Q297,280 280,280Q263,280 251.5,268.5Q240,257 240,240L240,120Q240,87 263.5,63.5Q287,40 320,40L720,40Q753,40 776.5,63.5Q800,87 800,120L800,840Q800,873 776.5,896.5Q753,920 720,920L320,920Z" +
+            "M320,800L320,840Q320,840 320,840Q320,840 320,840L720,840Q720,840 720,840Q720,840 720,840L720,800L320,800Z" +
+            "M400,456L204,652Q193,663 176,663Q159,663 148,652Q137,641 137,624Q137,607 148,596L344,400L240,400Q223,400 211.5,388.5Q200,377 200,360Q200,343 211.5,331.5Q223,320 240,320L440,320Q457,320 468.5,331.5Q480,343 480,360L480,560Q480,577 468.5,588.5Q457,600 440,600Q423,600 411.5,588.5Q400,577 400,560L400,456Z" +
+            "M320,160L720,160L720,120Q720,120 720,120Q720,120 720,120L320,120Q320,120 320,120Q320,120 320,120L320,160Z" +
+            "M320,160L320,120Q320,120 320,120Q320,120 320,120L320,120Q320,120 320,120Q320,120 320,120L320,160L320,160Z" +
+            "M320,800L320,800L320,840Q320,840 320,840Q320,840 320,840L320,840Q320,840 320,840Q320,840 320,840L320,800Z"
+        ImageVector.Builder("AddToHomeScreen", 24.dp, 24.dp, viewportWidth = 960f, viewportHeight = 960f, autoMirror = true)
+            .addPath(pathData = PathParser().parsePathString(pathData).toNodes(), fill = SolidColor(Color.White))
+            .build()
+    }
+
     val Paste: ImageVector by lazy {
         build(
             "Paste",

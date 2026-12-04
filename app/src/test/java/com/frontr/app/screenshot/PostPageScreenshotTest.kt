@@ -15,6 +15,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -100,7 +103,7 @@ class PostPageScreenshotTest : ScreenshotBase() {
     )
 
     @Composable
-    private fun Page(thread: ThreadState, shown: Post = post) {
+    private fun Page(thread: ThreadState, shown: Post = post, lastVisit: Long? = null) {
         PostPage(
             listState = rememberLazyListState(),
             post = shown,
@@ -111,7 +114,8 @@ class PostPageScreenshotTest : ScreenshotBase() {
             onOpenProfile = {},
             onOpenPost = {},
             onRetry = {},
-            shareLink = post.permalink
+            shareLink = post.permalink,
+            lastVisit = lastVisit
         )
     }
 
@@ -208,6 +212,58 @@ class PostPageScreenshotTest : ScreenshotBase() {
 
     @Test
     fun commentMenu() = capture("post_page_comment_menu", interact = ::holdComment, window = true) { Page(ready(lines)) }
+
+    // Point 83: Find in comments open, "battery" typed and Next tapped once: seven comments hold it, the second is the one
+    // found (marked in the accent), the others in the app's own marks; then a word no comment holds, "No match".
+    // Infinity's searchComment walks the comments the same way.
+    // https://github.com/Docile-Alligator/Infinity-For-Reddit/blob/master/app/src/main/java/ml/docilealligator/infinityforreddit/fragments/ViewPostDetailFragment.java#searchComment
+    private val findLines: List<CommentLine> = listOf(
+        CommentLine.Reply(comment("t1_g1", "strcat", "The battery drain is gone since the beta.", 1, 57), 0),
+        CommentLine.Reply(comment("t1_g2", "pixelfan", "Battery life is better here too, about a day and a half.", 1, 12), 1),
+        CommentLine.Reply(comment("t1_g3", "maintainer", "The release notes say nothing about the battery.", 2, 31), 0),
+        CommentLine.Reply(comment("t1_g4", "reader1", "Mine lost 10 % of battery overnight, battery saver on.", 2, 8), 1),
+        CommentLine.Reply(comment("t1_g5", "reader2", "The new clock is nice.", 2, 6), 0),
+        CommentLine.Reply(comment("t1_g6", "reader3", "Does the battery widget show the case?", 3, 4), 0),
+        CommentLine.Reply(comment("t1_g7", "reader4", "BATTERY health is in Settings now.", 3, 3), 1),
+        CommentLine.Reply(comment("t1_g8", "reader5", "Adaptive battery learns faster.", 4, 2), 0)
+    )
+
+    private fun findBattery() {
+        compose.onNodeWithContentDescription("Find in comments").performClick()
+        compose.waitForIdle()
+        compose.onNode(hasSetTextAction()).performTextInput("battery")
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Next match").performClick()
+        compose.waitForIdle()
+    }
+
+    private fun findNothing() {
+        compose.onNodeWithContentDescription("Find in comments").performClick()
+        compose.waitForIdle()
+        compose.onNode(hasSetTextAction()).performTextInput("bootloader")
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun find() = capture("post_page_find", interact = ::findBattery) { Page(ready(findLines)) }
+
+    @Test
+    fun findEdge() = captureEdge("post_page_find", interact = ::findBattery) { Page(ready(findLines)) }
+
+    @Test
+    fun findNone() = capture("post_page_find_none", interact = ::findNothing) { Page(ready(findLines)) }
+
+    @Test
+    fun findNoneEdge() = captureEdge("post_page_find_none", interact = ::findNothing) { Page(ready(findLines)) }
+
+    // Point 83: the post last opened 90 minutes ago; the two comments written in the last hour carry the readers' new dot
+    // at the end of their name line, the one of two hours ago none. ReadMarks' previous visit, per post.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/data/read/ReadMarks.kt#markReadIfOld
+    @Test
+    fun newComments() = capture("post_page_new_comments") { Page(ready(lines), lastVisit = FIXED_NOW - 90 * 60 * 1000L) }
+
+    @Test
+    fun newCommentsEdge() = captureEdge("post_page_new_comments") { Page(ready(lines), lastVisit = FIXED_NOW - 90 * 60 * 1000L) }
 
     @Test
     fun withCommentsEdge() = captureEdge("post_page_comments") { Page(ready(lines)) }

@@ -8,6 +8,7 @@ import com.frontr.app.core.model.CommentLine
 import com.frontr.app.core.model.Conversation
 import com.frontr.app.core.model.Post
 import com.frontr.app.data.cache.FeedCache
+import com.frontr.app.data.read.PostVisits
 import com.frontr.app.data.repository.FeedRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,7 +29,9 @@ data class PostDetailUiState(
     val loadingMore: Set<String> = emptySet(),
     val failedMore: Set<String> = emptySet(),
     /** Reddit marks the post, or its community, sensitive: the page says so and shows nothing else. */
-    val sensitive: Boolean = false
+    val sensitive: Boolean = false,
+    /** When the reader last opened this post before now (PostVisits), null at a first visit. */
+    val lastVisit: Long? = null
 ) {
     /** Neither the phone nor the server could produce the post. */
     val missing: Boolean get() = post == null && !lookingUp && thread !is ThreadState.Loading
@@ -42,7 +45,8 @@ data class PostDetailUiState(
  */
 class PostDetailViewModel(
     private val cache: FeedCache,
-    private val repository: FeedRepository
+    private val repository: FeedRepository,
+    private val visits: PostVisits
 ) : ViewModel() {
 
     /** What Share and Copy link hand out: the post's reddit.com address. */
@@ -53,6 +57,8 @@ class PostDetailViewModel(
 
     private var loadedId: String? = null
     private var hint: String? = null
+    private var visitOf: String? = null
+    private var previousVisit: Long? = null
 
     /**
      * [id] is the post's thing id, t3_ and the post id. Reddit answers
@@ -66,7 +72,12 @@ class PostDetailViewModel(
         hint = from
         viewModelScope.launch {
             val known = (cache.find(id, from) ?: RecentPosts.get(id))?.takeUnless { it.sensitive }
-            _state.value = PostDetailUiState(post = known, lookingUp = false, thread = ThreadState.Loading)
+            // The visit before this one, read once per post: a reload keeps it, though the load below writes this one.
+            if (visitOf != id) {
+                previousVisit = visits.lastVisit(id)
+                visitOf = id
+            }
+            _state.value = PostDetailUiState(post = known, lookingUp = false, thread = ThreadState.Loading, lastVisit = previousVisit)
             fetchThread()
         }
     }
@@ -128,6 +139,8 @@ class PostDetailViewModel(
                     return
                 }
                 RecentPosts.remember(conversation)
+                // The comments shown now are the ones read: the next visit's new ones come after this moment.
+                visits.visited(id)
                 val known = _state.value.post
                 _state.value = _state.value.copy(
                     post = conversation.main?.let { fresh -> known?.mergedWith(fresh) ?: fresh } ?: known,

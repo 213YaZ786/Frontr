@@ -62,6 +62,8 @@ import coil3.compose.AsyncImage
 import com.frontr.app.core.model.Feed
 import com.frontr.app.navigation.LocalReadableInset
 import com.frontr.app.ui.component.Avatar
+import com.frontr.app.ui.component.BoldIconButton
+import com.frontr.app.ui.icon.FrontrIcons
 import com.frontr.app.ui.component.rememberMediaPolicy
 
 /**
@@ -101,7 +103,9 @@ internal fun ProfileHeader(
     onOpenAvatar: (String) -> Unit,
     onOpenBanner: (String) -> Unit,
     /** A user's page: the handle reads "u/", the icon is a user's, and there is no Follow (Frontr follows subs, not users). */
-    isUser: Boolean = false
+    isUser: Boolean = false,
+    /** Pins the community on the phone's home screen; null where the launcher cannot. */
+    onAddToHome: (() -> Unit)? = null
 ) {
     val prefix = if (isUser) "u/" else "r/"
     val hold = rememberMediaPolicy().hold
@@ -152,8 +156,15 @@ internal fun ProfileHeader(
                 if (!isUser) Row(
                     Modifier.align(Alignment.TopEnd)
                         .padding(top = ProfileBannerHeight + 8.dp, end = 16.dp + readable),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // Add to home screen (point 83), before Follow; only where the launcher can pin a shortcut.
+                    if (onAddToHome != null) {
+                        BoldIconButton(onClick = onAddToHome) {
+                            Icon(FrontrIcons.AddToHomeScreen, contentDescription = "Add to home screen")
+                        }
+                    }
                     FollowButton(following = isFollowing, onClick = onToggleFollow)
                 }
             }

@@ -1,5 +1,29 @@
 package com.frontr.app.feature.post
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.text.input.ImeAction
+import com.frontr.app.ui.component.GlassSearchField
+import com.frontr.app.ui.component.NewDot
+import java.text.Normalizer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.background
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -194,7 +218,8 @@ fun PostDetailScreen(
                     onOpenProfile = onOpenProfile,
                     onOpenPost = onOpenPost,
                     onRetry = viewModel::retryThread,
-                    shareLink = viewModel.shareLink(post)
+                    shareLink = viewModel.shareLink(post),
+                    lastVisit = state.lastVisit
                 )
                 state.missing -> {
                     val error = (state.thread as? ThreadState.Failed)?.error
@@ -244,7 +269,9 @@ internal fun PostPage(
     onOpenProfile: (String) -> Unit,
     onOpenPost: (Post) -> Unit,
     onRetry: () -> Unit,
-    shareLink: String
+    shareLink: String,
+    /** When the reader last opened this post before now (PostVisits), null at a first visit: newer comments get the dot. */
+    lastVisit: Long? = null
 ) {
     // The way to the next top comment (Jerboa's parentListStateIndexes and scrollToNextParentComment), drawn while
     // the list shows comments and only with two top comments or more; the list keeps room for it at its end. Placed as
@@ -262,21 +289,32 @@ internal fun PostPage(
     val showsComments by remember(listState, firstComment) {
         derivedStateOf { listState.layoutInfo.visibleItemsInfo.any { it.index >= firstComment } }
     }
+    // Find in comments (point 83): Infinity's searchComment over the page's lines (FindState below), its field floating at
+    // the bottom of the frame in place of the next comment action, the frame's bottom room its height. The system back
+    // closes the field first.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt#PostPage
+    val find = rememberFindState(post.id, nodes)
+    BackHandler(enabled = find.searching) { find.close() }
     val navigationBar = navigationBarBottom()
     FloatingFrame(
-        bottom = navigationBar + if (hasNextComment) TopActionSize + 32.dp else 0.dp,
+        bottom = navigationBar + when {
+            find.searching -> find.height + 32.dp
+            hasNextComment -> TopActionSize + 32.dp
+            else -> 0.dp
+        },
         scroll = listState,
         softEdge = false,
         top = {},
         overlay = {
             if (hasNextComment) {
                 NextCommentAction(
-                    visible = showsComments,
+                    visible = showsComments && !find.searching,
                     listState = listState,
                     parentListStateIndexes = parentListStateIndexes,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = navigationBar + 16.dp)
                 )
             }
+            FindOverlay(find, Modifier.align(Alignment.BottomCenter))
         }
     ) { padding ->
         ConversationView(
@@ -290,7 +328,9 @@ internal fun PostPage(
             onOpenProfile = onOpenProfile,
             onOpenPost = onOpenPost,
             onRetry = onRetry,
-            shareLink = shareLink
+            shareLink = shareLink,
+            find = find,
+            lastVisit = lastVisit
         )
     }
 }
@@ -312,7 +352,9 @@ private fun ConversationView(
     onOpenProfile: (String) -> Unit,
     onOpenPost: (Post) -> Unit,
     onRetry: () -> Unit,
-    shareLink: String
+    shareLink: String,
+    find: FindState,
+    lastVisit: Long?
 ) {
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
@@ -327,9 +369,28 @@ private fun ConversationView(
     // stays under AGPL-3.0.
     // https://github.com/LemmyNet/jerboa/blob/main/app/src/main/java/com/jerboa/ui/components/comment/CommentNode.kt#commentNodeItem
     var unExpandedComments by rememberSaveable(post.id, stateSaver = unExpandedCommentsSaver) { mutableStateOf(emptySet<String>()) }
-    val isExpanded: (String) -> Boolean = { commentId -> commentId !in unExpandedComments }
+    // AutoModerator's comments start folded (point 83, as Apollo folds them): for those, a toggle in the set opens them,
+    // so the set stays the reader's own taps and a recreation keeps both.
+    val startsFolded = remember(conversation) {
+        conversation?.comments.orEmpty().mapNotNull { line ->
+            (line as? CommentLine.Reply)?.post?.takeIf { it.authorName.removePrefix("u/").equals("AutoModerator", ignoreCase = true) }?.id
+        }.toSet()
+    }
+    val isExpanded: (String) -> Boolean = { commentId -> (commentId in unExpandedComments) == (commentId in startsFolded) }
     val toggleExpanded: (String) -> Unit = { commentId ->
         unExpandedComments = if (commentId in unExpandedComments) unExpandedComments - commentId else unExpandedComments + commentId
+    }
+    // Infinity's searchComment scrolls the list to the comment found (scrollToPosition); here a folded comment holding
+    // it, or folding it away, opens first, and the comment comes under the status bar's height. Taken from Infinity,
+    // AGPL-3.0: this part stays under AGPL-3.0.
+    // https://github.com/Docile-Alligator/Infinity-For-Reddit/blob/master/app/src/main/java/ml/docilealligator/infinityforreddit/fragments/ViewPostDetailFragment.java#searchComment
+    val statusBar = WindowInsets.statusBars.getTop(LocalDensity.current)
+    LaunchedEffect(find.searchCommentId) {
+        val comments = conversation?.comments ?: return@LaunchedEffect
+        val i = comments.indexOfFirst { (it as? CommentLine.Reply)?.post?.id == find.searchCommentId }
+        if (i < 0) return@LaunchedEffect
+        foldedAround(comments, i, isExpanded).forEach(toggleExpanded)
+        listState.animateScrollToItem(firstCommentIndex(conversation) + i, -statusBar)
     }
 
     viewing?.let { (shown, index) ->
@@ -385,7 +446,9 @@ private fun ConversationView(
                 showCounts = settings.showCounts,
                 onOpenProfile = onOpenProfile,
                 onOpenMedia = { index -> viewing = post to index },
-                shareLink = shareLink
+                shareLink = shareLink,
+                // Offered once there is a comment to find.
+                onFind = find::open.takeIf { conversation?.comments.orEmpty().any { it is CommentLine.Reply } }
             )
         }
 
@@ -469,7 +532,13 @@ private fun ConversationView(
                                     modifier = gutter,
                                     onOpenProfile = { name -> RedditLink.userUrl(name)?.let(uriHandler::openUri) },
                                     onOpenMedia = { media -> viewing = line.post to media },
-                                    downloader = downloader
+                                    downloader = downloader,
+                                    highlight = find.highlight,
+                                    isSearchResult = line.post.id == find.searchCommentId,
+                                    // ReadMarks.markReadIfOld's test the other way round: written after the previous
+                                    // visit is new; at a first visit nothing is.
+                                    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/data/read/ReadMarks.kt#markReadIfOld
+                                    isNew = lastVisit != null && line.post.publishedAtMillis > lastVisit
                                 )
                             }
                         }
@@ -744,7 +813,10 @@ private fun Comment(
     onOpenProfile: (String) -> Unit,
     onOpenMedia: (Int) -> Unit,
     downloader: MediaDownloader,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    highlight: String? = null,
+    isSearchResult: Boolean = false,
+    isNew: Boolean = false
 ) {
     val context = LocalContext.current
     val haptics = rememberHaptics()
@@ -761,12 +833,15 @@ private fun Comment(
             ),
             onDismiss = { menuOpen = false }
         ) {
-            CommentContent(post, depth, isExpanded, collapsedCommentsCount, isSubmitter, onOpenProfile, onOpenMedia, downloader, Modifier)
+            CommentContent(post, depth, isExpanded, collapsedCommentsCount, isSubmitter, onOpenProfile, onOpenMedia, downloader, Modifier, highlight, isSearchResult, isNew)
         }
     }
     CommentContent(
         post, depth, isExpanded, collapsedCommentsCount, isSubmitter, onOpenProfile, onOpenMedia, downloader,
-        modifier
+        highlight = highlight,
+        isSearchResult = isSearchResult,
+        isNew = isNew,
+        modifier = modifier
             .onGloballyPositioned { bounds = it.boundsInWindow() }
             .graphicsLayer { alpha = if (menuOpen) 0f else 1f }
             .combinedClickable(
@@ -807,7 +882,10 @@ private fun CommentContent(
     onOpenProfile: (String) -> Unit,
     onOpenMedia: (Int) -> Unit,
     downloader: MediaDownloader,
-    modifier: Modifier
+    modifier: Modifier,
+    highlight: String? = null,
+    isSearchResult: Boolean = false,
+    isNew: Boolean = false
 ) {
     val uriHandler = LocalUriHandler.current
     val author = post.authorName.removePrefix("u/")
@@ -874,6 +952,10 @@ private fun CommentContent(
                             maxLines = 1,
                             softWrap = false
                         )
+                        // Written since the last visit (point 83): the readers' new dot at the end of the name line,
+                        // 8 dp after the time, as PostCard's NameRow places it; TalkBack reads "New".
+                        // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/component/NewDot.kt#NewDot
+                        NewDot(visible = isNew, modifier = Modifier.padding(start = 8.dp).semantics { contentDescription = "New" })
                     }
                 }
                 AnimatedVisibility(
@@ -919,7 +1001,8 @@ private fun CommentContent(
                     val annotated = remember(post.id, post.text, post.links, linkColor) {
                         linkify(post.text, post.links, linkColor, onOpenProfile)
                     }
-                    Text(annotated, style = MaterialTheme.typography.bodyLarge)
+                    // While Find in comments is open, its words marked in the linked text (markedComment).
+                    Text(rememberMarkedComment(annotated, highlight, isSearchResult), style = MaterialTheme.typography.bodyLarge)
                 }
                 if (post.media.isNotEmpty()) {
                     MediaBlock(
@@ -985,7 +1068,8 @@ private fun PostBody(
     showCounts: Boolean,
     onOpenProfile: (String) -> Unit,
     onOpenMedia: (Int) -> Unit,
-    shareLink: String
+    shareLink: String,
+    onFind: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -1138,6 +1222,12 @@ private fun PostBody(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // Find in comments (point 83): opens the field at the bottom of the page.
+                if (onFind != null) {
+                    BoldIconButton(onClick = onFind) {
+                        Icon(FrontrIcons.Search, contentDescription = "Find in comments")
+                    }
+                }
                 // Share and copy hand out the post's reddit.com address.
                 BoldIconButton(onClick = { share(context, shareLink) }) {
                     Icon(FrontrIcons.Share, contentDescription = "Share")
@@ -1191,6 +1281,271 @@ private fun share(context: Context, url: String) {
 private fun copy(context: Context, url: String) {
     context.getSystemService(ClipboardManager::class.java)
         ?.setPrimaryClip(ClipData.newPlainText("Post link", url))
+}
+
+// Ported from Infinity's ViewPostDetailFragment.searchComment: from the comment found last (currentSearchIndex, -1 for
+// none), the next one (searchNextComment) or the previous one whose text holds the query, lower cased on both sides. The
+// page's lines stand for Infinity's visibleComments, folded ones included (a match opens its fold, ConversationView).
+// Changed for our use: accents are folded as well (foldForSearch), and the walk wraps round at either end, so next and
+// previous never stop. Taken from Infinity, AGPL-3.0: this part stays under AGPL-3.0.
+// https://github.com/Docile-Alligator/Infinity-For-Reddit/blob/master/app/src/main/java/ml/docilealligator/infinityforreddit/fragments/ViewPostDetailFragment.java#searchComment
+// not ported: notifyItemChanged and highlightSearchResult (Compose draws the marks from the state), mCommentsRecyclerView's
+// second list (one list here)
+/** The index in [visibleComments] of the comment found, -1 when none holds [query]. */
+internal fun searchComment(visibleComments: List<CommentLine>, query: String, currentSearchIndex: Int, searchNextComment: Boolean): Int {
+    val q = foldForSearch(query.trim())
+    if (q.isEmpty()) return -1
+    val holds = { i: Int -> (visibleComments[i] as? CommentLine.Reply)?.post?.text?.let { foldForSearch(it).contains(q) } == true }
+    val size = visibleComments.size
+    if (searchNextComment) {
+        val from = currentSearchIndex.coerceIn(-1, size - 1)
+        for (i in from + 1 until size) if (holds(i)) return i
+        for (i in 0..from) if (holds(i)) return i
+    } else {
+        val from = if (currentSearchIndex < 0 || currentSearchIndex >= size) size else currentSearchIndex
+        for (i in from - 1 downTo 0) if (holds(i)) return i
+        for (i in size - 1 downTo from) if (holds(i)) return i
+    }
+    return -1
+}
+
+// Infinity's searchComment test, kept for every line: which comments hold the query, for "2 of 7". Taken from Infinity,
+// AGPL-3.0: this part stays under AGPL-3.0.
+// https://github.com/Docile-Alligator/Infinity-For-Reddit/blob/master/app/src/main/java/ml/docilealligator/infinityforreddit/fragments/ViewPostDetailFragment.java#searchComment
+/** The indices of the comments of [visibleComments] whose text holds [query]. */
+internal fun commentMatches(visibleComments: List<CommentLine>, query: String): List<Int> {
+    val q = foldForSearch(query.trim())
+    if (q.isEmpty()) return emptyList()
+    return visibleComments.indices.filter { i ->
+        (visibleComments[i] as? CommentLine.Reply)?.post?.text?.let { foldForSearch(it).contains(q) } == true
+    }
+}
+
+// Ported from MTGA's FileNameGenerator.generateFileName, its first step (StringUtils.stripAccents: the Normalizer's NFD
+// form with the combining marks removed), lower cased as Infinity's searchComment compares.
+// https://github.com/213YaZ786/MTGA/blob/main/app/src/main/java/com/mtga/app/core/media/FileNameGenerator.kt#generateFileName
+// not ported: generateFileName's character filter, length cap and hash (a file name's, not a search's)
+/** [string] lower cased and without accents. One character per character of a precomposed text. */
+internal fun foldForSearch(string: String): String =
+    Normalizer.normalize(string.lowercase(), Normalizer.Form.NFD).replace(COMBINING_MARKS, "")
+
+private val COMBINING_MARKS = Regex("\\p{InCombiningDiacriticalMarks}+")
+
+// Ported from androidx's AnnotatedStringBuilderSample (append the text, then addStyle a SpanStyle over a range of it,
+// toAnnotatedString), as coverSpoilers above: every place the words are found, accents and case aside, gets the style,
+// over the linked text so its links stay. Where folding changed the text's length (a text already decomposed), the
+// places would not line up, so the text is left unmarked.
+// https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/samples/src/main/java/androidx/compose/ui/text/samples/AnnotatedStringBuilderSamples.kt#AnnotatedStringBuilderSample
+// not ported: AnnotatedStringBuilderSample (the sample's function; its steps are markedComment's), its pushStyle and pop
+// (the places are known ranges, addStyle covers them after the append)
+/** [text] with every place of [words] in [style]. */
+internal fun markedComment(text: AnnotatedString, words: String?, style: SpanStyle): AnnotatedString {
+    val q = words?.trim()?.let(::foldForSearch).orEmpty()
+    if (q.isEmpty()) return text
+    val folded = foldForSearch(text.text)
+    if (folded.length != text.length) return text
+    return buildAnnotatedString {
+        append(text)
+        var from = folded.indexOf(q)
+        while (from >= 0) {
+            addStyle(style, from, from + q.length)
+            from = folded.indexOf(q, from + q.length)
+        }
+        toAnnotatedString()
+    }
+}
+
+// The app's own marks (MarkedText's rememberMarkedText: primaryContainer behind, onPrimaryContainer text); the comment
+// found now in the accent itself (primary behind, onPrimary text), as a browser's find marks the current match apart.
+// https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/samples/src/main/java/androidx/compose/ui/text/samples/AnnotatedStringBuilderSamples.kt#AnnotatedStringBuilderSample
+// not ported: AnnotatedStringBuilderSample (its steps are markedComment's, called here)
+@Composable
+private fun rememberMarkedComment(text: AnnotatedString, words: String?, isSearchResult: Boolean): AnnotatedString {
+    if (words.isNullOrBlank()) return text
+    val scheme = MaterialTheme.colorScheme
+    val style = if (isSearchResult) SpanStyle(background = scheme.primary, color = scheme.onPrimary)
+    else SpanStyle(background = scheme.primaryContainer, color = scheme.onPrimaryContainer)
+    return remember(text, words, style) { markedComment(text, words, style) }
+}
+
+// The inverse of isCollapsedByParent above (Jerboa's commentNodeItem): walking up from the line at [index], each comment
+// of smaller depth is one it hangs under; those folded, and the line itself when folded, are what hides it. Taken from
+// Jerboa, AGPL-3.0: this part stays under AGPL-3.0.
+// https://github.com/LemmyNet/jerboa/blob/main/app/src/main/java/com/jerboa/ui/components/comment/CommentNode.kt#commentNodeItem
+// not ported: commentNodeItem (ported above as isCollapsedByParent and CommentNodeItem; here only its fold rule, walked up)
+/** The ids of the folded comments to open so the line at [index] shows whole. */
+internal fun foldedAround(nodes: List<CommentLine>, index: Int, isExpanded: (commentId: String) -> Boolean): List<String> {
+    val folded = mutableListOf<String>()
+    var depth = nodes[index].depth
+    (nodes[index] as? CommentLine.Reply)?.post?.id?.takeIf { !isExpanded(it) }?.let(folded::add)
+    for (node in nodes.subList(0, index).asReversed()) {
+        if (depth == 0) break
+        if (node.depth >= depth) continue
+        depth = node.depth
+        if (node is CommentLine.Reply && !isExpanded(node.post.id)) folded += node.post.id
+    }
+    return folded
+}
+
+/**
+ * Find in comments as the page holds it: open or not, what is typed, the comment found (by id, so more comments loaded in
+ * between keep it). Infinity's fragment keeps its search index in the comments' adapter (getSearchCommentIndex,
+ * resetCommentSearchIndex); here in saved state, so a recreation keeps the field. Taken from Infinity, AGPL-3.0: this part
+ * stays under AGPL-3.0.
+ * https://github.com/Docile-Alligator/Infinity-For-Reddit/blob/master/app/src/main/java/ml/docilealligator/infinityforreddit/fragments/ViewPostDetailFragment.java#resetSearchCommentIndex
+ * not ported: resetSearchCommentIndex (its reset is the -1 that type() starts from)
+ */
+@Stable
+internal class FindState(
+    private val visibleComments: () -> List<CommentLine>,
+    searchingState: MutableState<Boolean>,
+    queryState: MutableState<String>,
+    searchCommentIdState: MutableState<String?>
+) {
+    var searching by searchingState
+        private set
+    var query by queryState
+        private set
+    var searchCommentId by searchCommentIdState
+        private set
+    /** Measured by FindOverlay: the frame keeps that much room at the bottom of the list. */
+    var height by mutableStateOf(0.dp)
+
+    /** What the comments mark: the words while the field is open. */
+    val highlight: String? get() = query.takeIf { searching && it.isNotBlank() }
+    private val currentSearchIndex: Int
+        get() = searchCommentId?.let { id -> visibleComments().indexOfFirst { (it as? CommentLine.Reply)?.post?.id == id } } ?: -1
+    val found: Int get() = commentMatches(visibleComments(), query).size
+    val at: Int get() = commentMatches(visibleComments(), query).indexOf(currentSearchIndex)
+
+    fun open() {
+        searching = true
+    }
+
+    /** Typing: Infinity's resetSearchCommentIndex, then the first comment from the top. */
+    fun type(typed: String) {
+        query = typed
+        searchCommentId = idAt(searchComment(visibleComments(), typed, -1, true))
+    }
+
+    fun searchComment(searchNextComment: Boolean) {
+        searchCommentId = idAt(searchComment(visibleComments(), query, currentSearchIndex, searchNextComment))
+    }
+
+    /** Closing clears the words and so the marks. */
+    fun close() {
+        searching = false
+        query = ""
+        searchCommentId = null
+    }
+
+    private fun idAt(i: Int): String? = (visibleComments().getOrNull(i) as? CommentLine.Reply)?.post?.id
+}
+
+// The three values in the page's saved state, by post (rememberSaveable, as the folds above are kept).
+// https://github.com/Docile-Alligator/Infinity-For-Reddit/blob/master/app/src/main/java/ml/docilealligator/infinityforreddit/fragments/ViewPostDetailFragment.java#resetSearchCommentIndex
+// not ported: resetSearchCommentIndex (FindState.type resets in place)
+@Composable
+internal fun rememberFindState(postId: String, visibleComments: List<CommentLine>): FindState {
+    val searching = rememberSaveable(postId) { mutableStateOf(false) }
+    val query = rememberSaveable(postId) { mutableStateOf("") }
+    val searchCommentId = rememberSaveable(postId) { mutableStateOf<String?>(null) }
+    val comments by rememberUpdatedState(visibleComments)
+    return remember(postId) { FindState({ comments }, searching, query, searchCommentId) }
+}
+
+/**
+ * The field of Find in comments, floating at the bottom of the page over the keyboard and the navigation bar: the reader
+ * kit's glass search field as Search draws it, with the count in its end ("2 of 7", "No match"), then previous, next and
+ * close as round actions. One row while it fits, else the actions wrap under the field, centred.
+ * Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
+ * (its GlassSearchField: value, onValueChange, placeholder, trailingIcon, keyboardOptions with the Search action,
+ * keyboardActions clearing the focus, focusRequester asked once).
+ * not ported: SearchScreen (its list, results, hint and Clear action; Close closes the field and clears it)
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FindOverlay(find: FindState, modifier: Modifier = Modifier) {
+    val density = LocalDensity.current
+    val motionScheme = MaterialTheme.motionScheme
+    AnimatedVisibility(
+        visible = find.searching,
+        enter = fadeIn(motionScheme.defaultEffectsSpec()) + expandVertically(motionScheme.defaultSpatialSpec(), expandFrom = Alignment.Bottom),
+        exit = fadeOut(motionScheme.fastEffectsSpec()) + shrinkVertically(motionScheme.defaultSpatialSpec(), shrinkTowards = Alignment.Bottom),
+        modifier = modifier
+            .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
+            .padding(bottom = 16.dp)
+            .onSizeChanged { find.height = with(density) { it.height.toDp() } }
+    ) {
+        val focus = LocalFocusManager.current
+        val focusRequester = remember { FocusRequester() }
+        LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
+        val typed = find.query
+        val found = find.found
+        FlowRow(
+            Modifier.widthIn(max = 600.dp).fillMaxWidth().padding(horizontal = PageGutter),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically
+        ) {
+            GlassSearchField(
+                value = typed,
+                onValueChange = find::type,
+                placeholder = "Find in comments",
+                trailingIcon = if (typed.isBlank()) null else {
+                    {
+                        Text(
+                            if (found == 0) "No match" else "${find.at + 1} of $found",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }
+                        )
+                    }
+                },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                focusRequester = focusRequester,
+                modifier = Modifier.weight(1f)
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                FindAction(FrontrIcons.ArrowUp, "Previous match", enabled = found > 0) { find.searchComment(searchNextComment = false) }
+                FindAction(FrontrIcons.ArrowDown, "Next match", enabled = found > 0) { find.searchComment(searchNextComment = true) }
+                FindAction(FrontrIcons.Close, "Close find", enabled = true, onClick = find::close)
+            }
+        }
+    }
+}
+
+// Ported from Frontr's FloatingAction, as NextCommentAction above draws it: the kit's round pane of glass floating over
+// the comments, a FAB's resting elevation, the icon in the accent; disabled, the icon at Material's disabled alpha and no
+// tap (no match to go to).
+// https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/component/FloatingPane.kt#FloatingAction
+// not ported: FloatingAction's tint parameter (always the accent)
+@Composable
+private fun FindAction(icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+    val haptics = rememberHaptics()
+    FloatingPane(shape = CircleShape, shadowElevation = ElevationTokens.Level3) {
+        Box(
+            Modifier
+                .size(TopActionSize)
+                .clip(CircleShape)
+                .clickable(enabled = enabled, role = Role.Button) {
+                    haptics.tick()
+                    onClick()
+                }
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else 0.38f),
+                modifier = Modifier.size(22.dp)
+            )
+        }
+    }
 }
 
 // Ported from copy above (the published PostDetailScreen's copy): a comment's whole text on the clipboard.

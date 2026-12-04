@@ -92,6 +92,23 @@ class UserPageScreenshotTest : ScreenshotBase() {
         )
     }
 
+    // Point 83: a community's page where the launcher can pin, "Add to home screen" before Follow among its actions, as
+    // FeedScreen offers it (Infinity's ShortcutManager through androidx's ShortcutManagerCompat).
+    // https://github.com/Docile-Alligator/Infinity-For-Reddit/blob/master/app/src/main/java/ml/docilealligator/infinityforreddit/subreddit/shortcut/ShortcutManager.java#requestPinShortcut
+    @Test
+    fun subPageHome() = capture("sub_page_home") { SubPageHome() }
+
+    @Test
+    fun subPageHomeEdge() = captureEdge("sub_page_home") { SubPageHome() }
+
+    @Composable
+    private fun SubPageHome() = UserPage(
+        feed(listOf(DraftPosts[0], DraftPosts[2])).copy(handle = "android", displayName = "Android", bio = "News about Android"),
+        handle = "Android",
+        isUser = false,
+        onAddToHome = {}
+    )
+
     @Test
     fun empty() = capture("user_page_empty") { UserPage(feed(emptyList())) }
 
@@ -103,7 +120,13 @@ class UserPageScreenshotTest : ScreenshotBase() {
 
     // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/feed/FeedScreen.kt#FeedScreen
     @Composable
-    private fun UserPage(feed: Feed, handle: String = "pixelfan", isUser: Boolean = true, following: Boolean = false) {
+    private fun UserPage(
+        feed: Feed,
+        handle: String = "pixelfan",
+        isUser: Boolean = true,
+        following: Boolean = false,
+        onAddToHome: (() -> Unit)? = null
+    ) {
         val readable = LocalReadableInset.current
         val header: @Composable () -> Unit = {
             ProfileHeader(
@@ -114,7 +137,8 @@ class UserPageScreenshotTest : ScreenshotBase() {
                 isFollowing = following,
                 onToggleFollow = {},
                 onOpenAvatar = {},
-                onOpenBanner = {}
+                onOpenBanner = {},
+                onAddToHome = onAddToHome
             )
         }
         if (feed.posts.isEmpty()) {

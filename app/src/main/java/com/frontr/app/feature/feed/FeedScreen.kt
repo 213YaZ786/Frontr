@@ -1,5 +1,27 @@
 package com.frontr.app.feature.feed
 
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.drawable.AdaptiveIconDrawable
+import android.net.Uri
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
+import coil3.toBitmap
+import com.frontr.app.MainActivity
+import com.frontr.app.R
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import com.frontr.app.ui.component.ZoneAlertDialog
 import com.frontr.app.ui.component.QuietButton
 import androidx.compose.ui.graphics.Color
@@ -132,6 +154,13 @@ fun FeedScreen(
     val user = RedditLink.userOfKey(handle)
     val feed = state.feed
     val name = feed?.displayName?.takeIf { it.isNotBlank() && it != handle }
+    // Add to home screen (point 83), offered only where the launcher can pin (Infinity's ShortcutManager through
+    // androidx's ShortcutManagerCompat), with Reddit's spelling of the community's name when the page gave it.
+    // https://github.com/Docile-Alligator/Infinity-For-Reddit/blob/master/app/src/main/java/ml/docilealligator/infinityforreddit/subreddit/shortcut/ShortcutManager.java#requestPinShortcut
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val canPin = remember(context) { ShortcutManagerCompat.isRequestPinShortcutSupported(context) }
+    val subreddit = feed?.displayName?.removePrefix("r/")?.takeIf { it.equals(handle, ignoreCase = true) } ?: handle
 
     viewing?.let { (postId, media, index) ->
         MediaViewer(
@@ -250,7 +279,10 @@ fun FeedScreen(
                             ),
                             0
                         )
-                    }
+                    },
+                    onAddToHome = if (user == null && canPin) {
+                        { scope.launch { requestPinShortcut(context, subreddit, communityIcon(context, feed?.avatarUrl)) } }
+                    } else null
                 )
             }
 
@@ -380,6 +412,96 @@ internal fun SensitiveCommunity(isFollowing: Boolean, onAction: () -> Unit, modi
         onAction = if (isFollowing) onAction else null,
         modifier = modifier
     )
+}
+
+// Ported from Infinity's subreddit/shortcut/ShortcutManager.getInfo: the shortcut's intent to the app's own activity, its
+// package set, a new task, the id "<package>.shortcut.<subreddit>", the label "r/<subreddit>", always badged with the
+// app's icon. Changed for Frontr: the intent is an explicit VIEW of the community's reddit.com address (RedditLink.subUrl),
+// so it goes through the app's link handling (LinkRouter.offer) and only opens that community's page; the icon is handed
+// in (communityIcon). Taken from Infinity, AGPL-3.0: this part stays under AGPL-3.0.
+// https://github.com/Docile-Alligator/Infinity-For-Reddit/blob/master/app/src/main/java/ml/docilealligator/infinityforreddit/subreddit/shortcut/ShortcutManager.java#requestPinShortcut
+// not ported: ViewSubredditDetailActivity's EXTRA_SUBREDDIT_NAME_KEY and ACTION_MAIN (the address carries the community)
+/** The pinned shortcut of [subreddit]: its name, [icon], and a VIEW of its page in Frontr. */
+internal fun getInfo(context: Context, subreddit: String, icon: IconCompat): ShortcutInfoCompat {
+    val shortcut = Intent(Intent.ACTION_VIEW, Uri.parse(RedditLink.subUrl(subreddit)), context, MainActivity::class.java)
+    shortcut.setPackage(context.packageName)
+    shortcut.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    val shortcutId = context.packageName + ".shortcut." + subreddit
+    val subredditName = "r/$subreddit"
+    return ShortcutInfoCompat.Builder(context, shortcutId)
+        .setIntent(shortcut)
+        .setShortLabel(subredditName)
+        .setAlwaysBadged()
+        .setIcon(icon)
+        .build()
+}
+
+// Ported from Infinity's ShortcutManager.requestPinShortcut, which hands the shortcut to androidx's
+// ShortcutManagerCompat.requestPinShortcut with no callback; asked only where isRequestPinShortcutSupported is true, so
+// the launcher shows its own confirmation. Taken from Infinity, AGPL-3.0: this part stays under AGPL-3.0.
+// https://github.com/Docile-Alligator/Infinity-For-Reddit/blob/master/app/src/main/java/ml/docilealligator/infinityforreddit/subreddit/shortcut/ShortcutManager.java#requestPinShortcut
+// https://github.com/androidx/androidx/blob/androidx-main/core/core/src/main/java/androidx/core/content/pm/ShortcutManagerCompat.java#requestPinShortcut
+// androidx's own class is called as it is, not copied; of it:
+// not ported: requestPinShortcut (called, androidx's own)
+// not ported: isRequestPinShortcutSupported (called, androidx's own)
+// not ported: getIconMaxWidth (called by communityIcon, androidx's own)
+// not ported: ShortcutManagerCompat (its private constructor)
+// not ported: addDynamicShortcuts (no dynamic shortcut, only a pinned one the reader asks for)
+// not ported: pushDynamicShortcut (no dynamic shortcut)
+// not ported: setDynamicShortcuts (no dynamic shortcut)
+// not ported: getDynamicShortcuts (no dynamic shortcut)
+// not ported: removeDynamicShortcuts (no dynamic shortcut)
+// not ported: removeAllDynamicShortcuts (no dynamic shortcut)
+// not ported: removeLongLivedShortcuts (no long lived shortcut)
+// not ported: removeShortcutsExcludedFromSurface (no shortcut is excluded)
+// not ported: getShortcuts (the app never lists its shortcuts)
+// not ported: updateShortcuts (a pinned community is never updated by the app)
+// not ported: reportShortcutUsed (no usage is reported)
+// not ported: disableShortcuts (a pinned community stays until the reader removes it)
+// not ported: enableShortcuts (nothing is disabled)
+// not ported: createShortcutResultIntent (no ACTION_CREATE_SHORTCUT activity)
+// not ported: getMaxShortcutCountPerActivity (no dynamic shortcut)
+// not ported: isRateLimitingActive (pinning is not rate limited)
+// not ported: getIconMaxHeight (the icon is square, its width is enough)
+// not ported: getIconDimensionInternal (API 24 and earlier, under the app's minSdk)
+// not ported: convertUriIconToBitmapIcon (no icon by address: the bitmap is decoded in the isolated process first)
+// not ported: convertUriIconsToBitmapIcons (no icon by address)
+// not ported: getShortcutInfoSaverInstance (no saver of shortcuts)
+// not ported: setShortcutInfoCompatSaver (no saver of shortcuts)
+// not ported: getShortcutInfoListeners (no listener)
+// not ported: getShortcutInfoChangeListeners (no listener)
+// not ported: setShortcutInfoChangeListeners (no listener)
+// not ported: getShortcutInfoWithLowestRank (no ranks)
+// not ported: getShortcutInfoCompatWithLowestRank (no ranks)
+// not ported: onReceive (the legacy broadcast of API 25 and earlier, under the app's minSdk)
+/** Asks the launcher to pin [subreddit]; false when it cannot. */
+internal fun requestPinShortcut(context: Context, subreddit: String, icon: IconCompat): Boolean {
+    if (!ShortcutManagerCompat.isRequestPinShortcutSupported(context)) return false
+    return ShortcutManagerCompat.requestPinShortcut(context, getInfo(context, subreddit, icon), null)
+}
+
+// The shortcut's icon: Infinity loads the community's icon as a bitmap (Glide) and hands it to getInfo; here it is the
+// app's image loader, whose every picture goes through the isolated decoder (SafeCoilDecoder), at the launcher's icon size
+// (ShortcutManagerCompat.getIconMaxWidth), made an adaptive bitmap as getIconMaxWidth's note says: the visible size times
+// 1 + 2 * AdaptiveIconDrawable.getExtraInsetFraction(), the picture in its middle. No icon, or none decoded: the app's own
+// mark. Taken from Infinity, AGPL-3.0: this part stays under AGPL-3.0.
+// https://github.com/Docile-Alligator/Infinity-For-Reddit/blob/master/app/src/main/java/ml/docilealligator/infinityforreddit/subreddit/shortcut/ShortcutManager.java#requestPinShortcut
+// not ported: Glide's request (Coil's, through the isolated decoder)
+/** The community's icon at [url] as an adaptive icon, else the app's own. */
+internal suspend fun communityIcon(context: Context, url: String?): IconCompat {
+    val visible = ShortcutManagerCompat.getIconMaxWidth(context)
+    val icon = url?.let {
+        runCatching {
+            val request = ImageRequest.Builder(context).data(it).size(visible).allowHardware(false).build()
+            (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap()
+        }.getOrNull()
+    } ?: return IconCompat.createWithResource(context, R.mipmap.ic_launcher)
+    val size = (visible * (1 + 2 * AdaptiveIconDrawable.getExtraInsetFraction())).roundToInt()
+    val inset = (size - visible) / 2
+    val adaptive = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    Canvas(adaptive).drawBitmap(icon, null, Rect(inset, inset, inset + visible, inset + visible), Paint(Paint.FILTER_BITMAP_FLAG))
+    return IconCompat.createWithAdaptiveBitmap(adaptive)
 }
 
 // The footer's states, as LinkedOut's FeedScreen footer (its FeedFooter enum, local to that file).
