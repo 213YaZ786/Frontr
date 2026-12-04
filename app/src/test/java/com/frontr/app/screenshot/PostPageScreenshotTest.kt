@@ -1,6 +1,10 @@
 package com.frontr.app.screenshot
 
+import android.view.View
 import androidx.activity.compose.setContent
+import androidx.core.graphics.Insets
+import androidx.core.view.WindowInsetsCompat
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -11,6 +15,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import com.frontr.app.navigation.ReadableScroll
 import com.frontr.app.ui.glass.LocalGlass
 import com.frontr.app.ui.glass.glassGround
@@ -119,6 +125,47 @@ class PostPageScreenshotTest : ScreenshotBase() {
 
     @Test
     fun loading() = capture("post_page_loading") { Page(ThreadState.Loading) }
+
+    // Scrolled by a real swipe up (point 78): every row shows up to the window's top, no band under the status bar.
+    @Test
+    fun scrolled() = capture("post_page_scrolled", interact = ::statusBarThenSwipe) { Page(ready(longLines)) }
+
+    // A phone's status bar, 48 dp, sent to the page before the swipe, so what scrolls under it is seen.
+    private fun statusBarThenSwipe() {
+        val top = (48 * compose.activity.resources.displayMetrics.density).roundToInt()
+        sendInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, top, 0, 0))
+        compose.waitForIdle()
+        swipe()
+    }
+
+    // Ported from https://github.com/androidx/androidx/blob/androidx-main/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/WindowInsetsPaddingTest.kt#sendInsets
+    // not ported: the rest of WindowInsetsPaddingTest (InsetsView, its padding tests, setUseTestInsets: internal to
+    // foundation-layout), only sendInsets and dispatchApplyWindowInsets; the insets go to the activity's content view.
+    private fun sendInsets(type: Int, sentInsets: Insets): WindowInsetsCompat {
+        val insets = WindowInsetsCompat.Builder().setInsets(type, sentInsets).build()
+        return dispatchApplyWindowInsets(insets)
+    }
+
+    private fun dispatchApplyWindowInsets(insets: WindowInsetsCompat): WindowInsetsCompat {
+        return compose.runOnIdle {
+            val windowInsets = insets.toWindowInsets()!!
+            val view = compose.activity.findViewById<View>(android.R.id.content)
+            val returnedInsets = view.dispatchApplyWindowInsets(windowInsets)
+            WindowInsetsCompat.toWindowInsetsCompat(returnedInsets, view)
+        }
+    }
+
+    // Enough comments for the page to scroll on the tablet too.
+    private val longLines: List<CommentLine> = lines + (1..12).map { n ->
+        CommentLine.Reply(comment("t1_d$n", "reader$n", "Updated last night, the new clock and the battery look fine so far.", n, 40 - n), n % 2)
+    }
+
+    // A real swipe up on the root, then idle, as the draft scrolls its page.
+    // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/ScrollFullScreenDraftScreenshotTest.kt#swipe
+    private fun swipe() {
+        compose.onRoot().performTouchInput { swipeUp() }
+        compose.waitForIdle()
+    }
 
     @Test
     fun withCommentsEdge() = captureEdge("post_page_comments") { Page(ready(lines)) }
