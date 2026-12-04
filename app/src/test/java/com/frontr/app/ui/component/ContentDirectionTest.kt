@@ -6,13 +6,17 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.ResolvedTextDirection
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.frontr.app.core.model.CommentLine
@@ -44,7 +48,11 @@ import org.robolectric.annotation.GraphicsMode
  * Point 85: a post's title, body, link card and quote, a comment's text, and the names and handles take the direction
  * of their first strong letter, so an Arabic post is laid out from the right in a left-to-right app, a Latin one from
  * the left in a right-to-left app, and "u/name" stays whole in both.
+ * Point 86: a quote's header is Bluesky's PostMeta row, the name (Reddit's thread title) and the handle two Texts, so an
+ * Arabic name reads from the right with its "@r/sub" from the left beside it, the name at most 70 % of the row and the
+ * handle shrinking first.
  * https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/TextDirection.kt#Content
+ * https://github.com/bluesky-social/social-app/blob/main/src/view/com/util/PostMeta.tsx#PostMeta
  * not ported: Ltr, Rtl, ContentOrLtr, ContentOrRtl, Unspecified, valueOf, isSpecified, takeOrElse (the app needs
  * Content only).
  * Each text's direction read as androidx's own test reads it, getParagraphDirection(0):
@@ -52,7 +60,11 @@ import org.robolectric.annotation.GraphicsMode
  * not ported: its locale cases (the app sets Content, which the locale does not decide while a strong letter is there)
  * Ported from MTGA's and LinkedOut's ContentDirectionTest (their points 80 and 71), set up as this app's
  * PostCardHeaderTapTest (Koin with the app's module, the theme and glass look around the card), each text's
- * TextLayoutResult read through its node's GetTextLayoutResult action.
+ * TextLayoutResult read through its node's GetTextLayoutResult action. The quote's cases, directionOf, boundsOf and
+ * rootWidth are LinkedOut's (its point 72, local commit b8d21a0, itself MTGA's f56fa62), with Reddit's quote: a thread's
+ * title as the name, its sub as the handle (RedditParser.profileComment).
+ * not ported: LinkedOut's handle cases of the card, the post page and a profile (Frontr's "u/name" and "r/Sub" are read
+ * in both layouts here since point 85).
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -117,6 +129,16 @@ class ContentDirectionTest {
         kind = PostKind.REPLY
     )
 
+    // Reddit's quote (RedditParser.profileComment): the thread's title in Arabic as the name, its sub as the handle.
+    private val quoted = QuotedPost(
+        handle = "r/arabs",
+        name = "افتتاح مكتبة جديدة",
+        text = "شكرا على الخبر.",
+        permalink = "https://www.reddit.com/r/arabs/comments/1arabe/"
+    )
+
+    private val arabicQuoting = arabic.copy(id = "t3_1arabq", quoted = quoted)
+
     private fun show(direction: LayoutDirection = LayoutDirection.Ltr, content: @Composable () -> Unit) {
         compose.setContent {
             CompositionLocalProvider(LocalInspectionMode provides true) {
@@ -145,6 +167,23 @@ class ContentDirectionTest {
         node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
         return layouts.single()
     }
+
+    // As LinkedOut's ContentDirectionTest (its point 72): a text's place in the window, the direction it asks for and
+    // the window's width.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/TextDirection.kt#Content
+    private fun boundsOf(text: String): Rect = compose.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+
+    // The direction a text from the network is laid out in, which it must ask as TextDirection.Content: the node's
+    // GetTextLayoutResult lays the text out again with its style unresolved (androidx
+    // ParagraphLayoutCache.slowCreateTextLayoutResultOrNull), where a text with no direction reads its first strong letter
+    // too, so the paragraph's direction alone would not tell a Content text from one left to the layout's direction.
+    private fun directionOf(text: String): ResolvedTextDirection {
+        val layout = layoutOf(text)
+        assertEquals("$text asks its own direction", TextDirection.Content, layout.layoutInput.style.textDirection)
+        return layout.getParagraphDirection(0)
+    }
+
+    private fun rootWidth() = compose.onRoot().fetchSemanticsNode().boundsInRoot.width
 
     // One short line on its own width: it ends at the right edge and leaves room on the left.
     private fun assertFromTheRight(layout: TextLayoutResult) {
@@ -206,6 +245,60 @@ class ContentDirectionTest {
         card(arabicComment, LayoutDirection.Rtl)
         assertEquals(ResolvedTextDirection.Ltr, layoutOf("u/layla_dz").getParagraphDirection(0))
         assertFromTheRight(layoutOf(arabicComment.text))
+    }
+
+    // Point 86, LinkedOut's aQuotesNameAndHandleTakeTheirOwnDirections: the quote's name and handle are two Texts (one
+    // Text "name  @handle" would not be found by either alone), the Arabic name from the right, the handle from the left,
+    // after the name on the layout's end side.
+    // https://github.com/bluesky-social/social-app/blob/main/src/view/com/util/PostMeta.tsx#PostMeta
+    @Test
+    fun aQuotesNameAndHandleTakeTheirOwnDirections() {
+        card(arabicQuoting)
+        val handle = "@${quoted.handle}"
+        assertEquals(ResolvedTextDirection.Rtl, directionOf(quoted.name))
+        assertEquals(ResolvedTextDirection.Ltr, directionOf(handle))
+        assertTrue("the handle sits right of the name", boundsOf(handle).left >= boundsOf(quoted.name).right)
+        assertFromTheRight(layoutOf(quoted.text))
+    }
+
+    @Test
+    fun inARightToLeftLayoutAQuotesHandleFollowsItsNameOnTheLeft() {
+        card(arabicQuoting, LayoutDirection.Rtl)
+        val handle = "@${quoted.handle}"
+        assertEquals(ResolvedTextDirection.Rtl, directionOf(quoted.name))
+        assertEquals(ResolvedTextDirection.Ltr, directionOf(handle))
+        assertTrue("the handle sits left of the name", boundsOf(handle).right <= boundsOf(quoted.name).left)
+        assertFromTheRight(layoutOf(quoted.text))
+    }
+
+    // PostMeta's maxWidth: '70%' and flexShrink: 10: a long title stops at 70 % of the row on one line, the sub takes
+    // the rest and is cut first (a sub's name runs to 21 letters).
+    @Test
+    fun aLongQuoteNameTakesAtMostSeventyPercent() {
+        val long = quoted.copy(
+            name = "معرض الخط العربي السنوي في المكتبة الوطنية بالرباط يفتح أبوابه للزوار هذا الأسبوع",
+            handle = "r/arabiccalligraphyart"
+        )
+        card(arabicQuoting.copy(quoted = long))
+        val handle = "@${long.handle}"
+        val name = boundsOf(long.name)
+        val row = boundsOf(handle).right - name.left
+        assertEquals(0.7f * row, name.width, 2f)
+        assertEquals(1, layoutOf(long.name).lineCount)
+        assertTrue(layoutOf(long.name).isLineEllipsized(0))
+        assertEquals(1, layoutOf(handle).lineCount)
+        assertTrue(layoutOf(handle).isLineEllipsized(0))
+    }
+
+    // PostMeta writes the handle as the name when there is none, then again; here the handle shows once, alone, whole
+    // in a right-to-left layout (a thread whose title the page did not give).
+    @Test
+    fun aQuoteWithoutANameShowsItsHandleOnce() {
+        card(arabicQuoting.copy(quoted = quoted.copy(name = "")), LayoutDirection.Rtl)
+        val handle = "@${quoted.handle}"
+        assertEquals(1, compose.onAllNodesWithText(handle, useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals(ResolvedTextDirection.Ltr, directionOf(handle))
+        assertTrue("the handle starts on the right", boundsOf(handle).right > rootWidth() / 2)
     }
 
     // The post's own page: its title and body, a comment's text and its author.
