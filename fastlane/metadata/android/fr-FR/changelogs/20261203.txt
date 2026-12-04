@@ -1,0 +1,2 @@
+Corrections
+Le retour fonctionne comme avant : l'aperçu du retour est coupé.

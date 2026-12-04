@@ -1,0 +1,2 @@
+Fixes
+Back works as before: the back preview is off.
