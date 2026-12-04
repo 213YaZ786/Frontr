@@ -8,10 +8,13 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.frontr.app.core.model.MediaItem
@@ -163,6 +166,53 @@ class PostCardScreenshotTest : ScreenshotBase() {
         compose.onNodeWithText("Show less").performScrollTo()
         compose.waitForIdle()
     }) { LongText() }
+
+    // Point 85: a post written in Arabic in the app's left-to-right layout, its title and body laid out from the right by
+    // their first strong letter, over a Latin post laid out from the left and an Arabic comment; then the same three
+    // cards in a right-to-left layout (an Arabic phone), where "u/omar_k", "u/strcat" and "u/layla_dz" stay whole.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/TextDirection.kt#Content
+    // Ported from LinkedOut's PostCardScreenshotTest arabic and arabicRtl (its point 71), this class's textPost reused.
+    // not ported: LinkedOut's link card and quote in the Arabic post (a Reddit link card's title is its address, a
+    // Reddit post quotes none; ContentDirectionTest checks both)
+    private val arabicPost = Post(
+        id = "t3_1arabc",
+        authorHandle = "arabs",
+        authorName = "r/arabs",
+        relatedHandle = "omar_k",
+        text = "افتتاح مكتبة جديدة في وسط المدينة\n\nتفتح المكتبة أبوابها يوم السبت، مع قاعة للقراءة مفتوحة للجميع.",
+        publishedAtMillis = now - 3 * 60 * 60 * 1000,
+        permalink = "https://www.reddit.com/r/arabs/comments/1arabc/",
+        stats = PostStats(replies = 18, likes = 640)
+    )
+
+    private val arabicComment = Post(
+        id = "t1_kl1arb",
+        authorHandle = "layla_dz",
+        authorName = "u/layla_dz",
+        text = "شكرا على الخبر.",
+        publishedAtMillis = now - 60 * 60 * 1000,
+        permalink = "https://www.reddit.com/r/arabs/comments/1arabc/kl1arb/",
+        kind = PostKind.REPLY,
+        stats = PostStats(likes = 12)
+    )
+
+    @Composable
+    private fun ArabicCards() {
+        Column(Modifier.fillMaxSize().systemBarsPadding()) {
+            Spacer(Modifier.height(8.dp))
+            PostCard(post = arabicPost, onClick = {}, onOpenLink = {}, onDownload = {}, onOpenUser = {})
+            PostCard(post = textPost, onClick = {}, onOpenLink = {}, onDownload = {}, onOpenUser = {})
+            PostCard(post = arabicComment, onClick = {}, onOpenLink = {}, onDownload = {}, onOpenUser = {})
+        }
+    }
+
+    @Test
+    fun arabic() = capture("home_card_arabic") { ArabicCards() }
+
+    @Test
+    fun arabicRtl() = capture("home_card_arabic_rtl") {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { ArabicCards() }
+    }
 
     @Test
     fun cards() = capture("home_cards") {

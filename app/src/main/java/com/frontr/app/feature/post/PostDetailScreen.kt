@@ -134,6 +134,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -917,9 +918,12 @@ private fun CommentContent(
                 }
                 CompositionLocalProvider(LocalViewConfiguration provides exactTouch) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        // A comment's author from the network takes its own direction (point 85, as PostCard's NameRow):
+                        // "u/name" stays whole in a right-to-left layout.
+                        // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/TextDirection.kt#Content
                         Text(
                             post.authorName,
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.Content),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
@@ -986,10 +990,13 @@ private fun CommentContent(
                             append(post.text, at, post.text.length)
                         }
                     }
+                    // A comment's text takes its own direction on the comment's width (point 85, TextDirection.kt#Content),
+                    // covered or not, so a short Arabic comment sits on the right.
                     Text(
                         annotated,
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
                         modifier = Modifier
+                            .fillMaxWidth()
                             .testTag("covered_${post.id}")
                             .clickable(onClickLabel = "Show spoiler", role = Role.Button) { shown = true }
                             .clearAndSetSemantics {
@@ -1002,7 +1009,11 @@ private fun CommentContent(
                         linkify(post.text, post.links, linkColor, onOpenProfile)
                     }
                     // While Find in comments is open, its words marked in the linked text (markedComment).
-                    Text(rememberMarkedComment(annotated, highlight, isSearchResult), style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        rememberMarkedComment(annotated, highlight, isSearchResult),
+                        style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
                 if (post.media.isNotEmpty()) {
                     MediaBlock(
@@ -1097,9 +1108,10 @@ private fun PostBody(
             ) {
                 Avatar(url = post.avatarUrl, name = post.authorName, size = 48.dp, sharedKey = post.id)
                 Column {
+                    // A name from the network takes its own direction (point 85, as PostCard's NameRow, TextDirection.kt#Content).
                     Text(
                         post.authorName.ifBlank { "r/${post.authorHandle}" },
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Content),
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -1115,9 +1127,10 @@ private fun PostBody(
                         }
                         CompositionLocalProvider(LocalViewConfiguration provides exactTouch) {
                             Row {
+                                // "u/name" whole in a right-to-left layout (point 85, TextDirection.kt#Content).
                                 Text(
                                     "u/$author",
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -1152,9 +1165,18 @@ private fun PostBody(
         val isPost = post.id.startsWith("t3_")
         val title = if (isPost) post.text.substringBefore("\n\n").trim() else ""
         val body = if (isPost) post.text.substringAfter("\n\n", "").trim() else post.text
+        // The title's and the body's first strong letter sets their direction, on the page's width (point 85, MTGA's 80):
+        // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/TextDirection.kt#Content
+        // not ported: Ltr, Rtl, ContentOrLtr, ContentOrRtl, Unspecified, valueOf, isSpecified, takeOrElse (the app needs
+        // Content only; Compose resolves the rest itself). The replies are PostCards, which do the same.
         if (title.isNotBlank()) {
             SelectionContainer {
-                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleLarge.copy(textDirection = TextDirection.Content),
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
 
@@ -1177,7 +1199,12 @@ private fun PostBody(
                 SelectionContainer {
                     Text(
                         annotated,
-                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, lineHeight = 27.sp)
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = 18.sp,
+                            lineHeight = 27.sp,
+                            textDirection = TextDirection.Content
+                        ),
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             }

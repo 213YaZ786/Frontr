@@ -265,6 +265,23 @@ class PostPageScreenshotTest : ScreenshotBase() {
     @Test
     fun newCommentsEdge() = captureEdge("post_page_new_comments") { Page(ready(lines), lastVisit = FIXED_NOW - 90 * 60 * 1000L) }
 
+    // Point 85: comments written in Arabic under the Latin post, each laid out from the right by its first strong letter
+    // on the comment's width (a short one sits on the right), a Latin reply between them from the left, every author's
+    // "u/name" as it is. This class's comment() and Page reused, as withComments draws them.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/TextDirection.kt#Content
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/PostPageScreenshotTest.kt#withComments
+    private val arabicLines: List<CommentLine> = listOf(
+        CommentLine.Reply(comment("t1_a1", "layla_dz", "تحديث ممتاز، البطارية تدوم أطول بكثير منذ النسخة التجريبية الأولى.", 1, 44), 0),
+        CommentLine.Reply(comment("t1_a2", "strcat", "Same here, the clock is the first thing I noticed.", 1, 12), 1),
+        CommentLine.Reply(comment("t1_a3", "omar_k", "شكرا.", 2, 5), 0)
+    )
+
+    @Test
+    fun arabicComments() = capture("post_page_arabic_comments") { Page(ready(arabicLines)) }
+
+    @Test
+    fun arabicCommentsEdge() = captureEdge("post_page_arabic_comments") { Page(ready(arabicLines)) }
+
     @Test
     fun withCommentsEdge() = captureEdge("post_page_comments") { Page(ready(lines)) }
 
