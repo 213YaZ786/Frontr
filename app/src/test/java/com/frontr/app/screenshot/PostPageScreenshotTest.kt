@@ -14,7 +14,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import com.frontr.app.navigation.ReadableScroll
@@ -166,6 +169,45 @@ class PostPageScreenshotTest : ScreenshotBase() {
         compose.onRoot().performTouchInput { swipeUp() }
         compose.waitForIdle()
     }
+
+    // Point 81: two threads, replies up to three levels deep; a tap on the first top comment and one on the second
+    // thread's reply of depth 2 fold them to their "u/name, +N" line (Jerboa's commentNodeItem, isExpanded), the
+    // thread lines of depth 1 and 2 left in their colours.
+    // https://github.com/LemmyNet/jerboa/blob/main/app/src/main/java/com/jerboa/ui/components/comment/CommentNode.kt#commentNodeItem
+    private val threadLines: List<CommentLine> = listOf(
+        CommentLine.Reply(comment("t1_f1", "strcat", "The clock is the first thing I noticed, and the battery drain is gone.", 1, 57), 0),
+        CommentLine.Reply(comment("t1_f2", "pixelfan", "Same here. Did the gesture bar change as well?", 1, 12), 1),
+        CommentLine.Reply(comment("t1_f3", "strcat", "It is thinner and it hides in games now.", 1, 9), 2),
+        CommentLine.Reply(comment("t1_f4", "maintainer", "Release notes are linked in the sticky post.", 2, 31), 0),
+        CommentLine.Reply(comment("t1_f5", "reader1", "The notes skip the new lock screen widgets.", 2, 8), 1),
+        CommentLine.Reply(comment("t1_f6", "pixelfan", "They are in the second part of the notes.", 2, 6), 2),
+        CommentLine.Reply(comment("t1_f7", "reader2", "Found them, thanks.", 2, 3), 3),
+        CommentLine.Reply(comment("t1_f8", "reader3", "Waiting for the stable build before I update.", 3, 4), 1)
+    )
+
+    private fun foldTwo() {
+        compose.onNodeWithText("The clock is the first thing I noticed, and the battery drain is gone.", useUnmergedTree = true).performClick()
+        compose.onNodeWithText("They are in the second part of the notes.", useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun folded() = capture("post_page_folded", interact = ::foldTwo) { Page(ready(threadLines)) }
+
+    @Test
+    fun foldedEdge() = captureEdge("post_page_folded", interact = ::foldTwo) { Page(ready(threadLines)) }
+
+    // A comment held: the kit's HoldMenu with Copy text and Share, the comment lifted over the blurred page. The menu
+    // is a Dialog, so the picture is the window's, as PostMenuScreenshotTest's holdPost takes the post's.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/PostMenuScreenshotTest.kt#holdPost
+    private fun holdComment() {
+        compose.onNodeWithText("Same here. Did the gesture bar change as well?", useUnmergedTree = true).performTouchInput { longClick() }
+        repeat(30) { compose.mainClock.advanceTimeByFrame() }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun commentMenu() = capture("post_page_comment_menu", interact = ::holdComment, window = true) { Page(ready(lines)) }
 
     @Test
     fun withCommentsEdge() = captureEdge("post_page_comments") { Page(ready(lines)) }

@@ -1,6 +1,31 @@
 package com.frontr.app.feature.post
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.stateDescription
+import com.frontr.app.core.model.Conversation
+import com.frontr.app.ui.component.FloatingPane
+import com.frontr.app.ui.component.HoldAction
+import com.frontr.app.ui.component.HoldMenu
+import com.frontr.app.ui.component.TopActionSize
+import com.frontr.app.ui.component.rememberHaptics
+import com.frontr.app.ui.glass.ElevationTokens
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -221,11 +246,38 @@ internal fun PostPage(
     onRetry: () -> Unit,
     shareLink: String
 ) {
+    // The way to the next top comment (Jerboa's parentListStateIndexes and scrollToNextParentComment), drawn while
+    // the list shows comments and only with two top comments or more; the list keeps room for it at its end. Placed as
+    // TimelineScreen places its way back to the top: derivedStateOf on the list, centred at the bottom.
+    // https://github.com/LemmyNet/jerboa/blob/main/app/src/main/java/com/jerboa/Utils.kt#scrollToNextParentComment
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/timeline/TimelineScreen.kt#TimelineScreen
+    // not ported: scrollToNextParentComment (ported whole below, NextCommentAction calls it)
+    // not ported: TimelineScreen (only its ScrollUpButton's placement is taken)
+    // not ported: alert, showFeed (TimelineScreen's feed banner and folder choice, Home's own)
+    val conversation = (thread as? ThreadState.Ready)?.conversation
+    val nodes = conversation?.comments.orEmpty()
+    val firstComment = firstCommentIndex(conversation)
+    val parentListStateIndexes = remember(nodes, firstComment) { parentListStateIndexes(firstComment, nodes) }
+    val hasNextComment = parentListStateIndexes.size >= 2
+    val showsComments by remember(listState, firstComment) {
+        derivedStateOf { listState.layoutInfo.visibleItemsInfo.any { it.index >= firstComment } }
+    }
+    val navigationBar = navigationBarBottom()
     FloatingFrame(
-        bottom = navigationBarBottom(),
+        bottom = navigationBar + if (hasNextComment) TopActionSize + 32.dp else 0.dp,
         scroll = listState,
         softEdge = false,
-        top = {}
+        top = {},
+        overlay = {
+            if (hasNextComment) {
+                NextCommentAction(
+                    visible = showsComments,
+                    listState = listState,
+                    parentListStateIndexes = parentListStateIndexes,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = navigationBar + 16.dp)
+                )
+            }
+        }
     ) { padding ->
         ConversationView(
             listState = listState,
@@ -269,6 +321,16 @@ private fun ConversationView(
     val settings by settingsStore.settings.collectAsState()
     var viewing by remember { mutableStateOf<Pair<Post, Int>?>(null) }
     val conversation = (thread as? ThreadState.Ready)?.conversation
+    // The folded comments, by id, for the page's life and through a recreation (Jerboa keeps them in its
+    // PostViewModel's unExpandedComments, which commentNodeItem's isExpanded and toggleExpanded read and write;
+    // SearchScreen remembers it in the screen, as here, saved with the page). Taken from Jerboa, AGPL-3.0: this part
+    // stays under AGPL-3.0.
+    // https://github.com/LemmyNet/jerboa/blob/main/app/src/main/java/com/jerboa/ui/components/comment/CommentNode.kt#commentNodeItem
+    var unExpandedComments by rememberSaveable(post.id, stateSaver = unExpandedCommentsSaver) { mutableStateOf(emptySet<String>()) }
+    val isExpanded: (String) -> Boolean = { commentId -> commentId !in unExpandedComments }
+    val toggleExpanded: (String) -> Unit = { commentId ->
+        unExpandedComments = if (commentId in unExpandedComments) unExpandedComments - commentId else unExpandedComments + commentId
+    }
 
     viewing?.let { (shown, index) ->
         MediaViewer(
@@ -382,32 +444,44 @@ private fun ConversationView(
                         )
                     }
                 }
-                thread.conversation.comments.forEach { line ->
+                // Jerboa's commentNodeItem, flattened: a line hides (isCollapsedByParent) under a folded comment above it
+                // of smaller depth; a folded comment keeps its own line, "u/name, +N" (collapsedCommentsCount).
+                val nodes = thread.conversation.comments
+                val isCollapsedByParent = isCollapsedByParent(nodes, isExpanded)
+                nodes.forEachIndexed { index, line ->
                     // Answers sit in under what they answer, a few levels deep
                     // at most, so a long exchange still has room to read.
                     val depth = line.depth.coerceIn(0, MAX_INDENT)
                     when (line) {
                         is CommentLine.Reply -> item(key = "c" + line.post.id) {
-                            // A comment has no page of its own in Frontr: a tap
-                            // opens nothing, its name, links and pictures still do.
-                            Comment(
-                                post = line.post,
-                                depth = depth,
-                                modifier = gutter,
-                                onOpenProfile = { name -> RedditLink.userUrl(name)?.let(uriHandler::openUri) },
-                                onOpenMedia = { index -> viewing = line.post to index },
-                                downloader = downloader
-                            )
+                            // A comment has no page of its own in Frontr: a tap folds it and its replies, a long press
+                            // opens Copy text and Share; its name, links and pictures keep their own taps.
+                            CommentNodeItem(visible = !isCollapsedByParent[index]) {
+                                Comment(
+                                    post = line.post,
+                                    depth = depth,
+                                    isExpanded = isExpanded(line.post.id),
+                                    collapsedCommentsCount = collapsedCommentsCount(nodes, index),
+                                    isSubmitter = isSubmitter(line.post, post),
+                                    toggleExpanded = { toggleExpanded(line.post.id) },
+                                    modifier = gutter,
+                                    onOpenProfile = { name -> RedditLink.userUrl(name)?.let(uriHandler::openUri) },
+                                    onOpenMedia = { media -> viewing = line.post to media },
+                                    downloader = downloader
+                                )
+                            }
                         }
                         is CommentLine.More -> item(key = "m" + line.cursor) {
-                            MoreComments(
-                                more = line,
-                                loading = line.cursor in loadingMore,
-                                failed = line.cursor in failedMore,
-                                onLoad = { onLoadMore(line) },
-                                onOpenOnReddit = { LinkRouter.openOutside(context, post.permalink) },
-                                modifier = gutter.padding(start = (INDENT_STEP * depth).dp)
-                            )
+                            CommentNodeItem(visible = !isCollapsedByParent[index]) {
+                                MoreComments(
+                                    more = line,
+                                    loading = line.cursor in loadingMore,
+                                    failed = line.cursor in failedMore,
+                                    onLoad = { onLoadMore(line) },
+                                    onOpenOnReddit = { LinkRouter.openOutside(context, post.permalink) },
+                                    modifier = gutter.padding(start = (INDENT_STEP * depth).dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -458,11 +532,263 @@ private fun MoreComments(
 private const val INDENT_STEP = 16
 private const val MAX_INDENT = 5
 
+// Ported from Jerboa's commentNodeItem, which passes `isCollapsedByParent || !isExpanded(commentId)` down to the
+// children of each node; Frontr's tree is flat (a comment's replies are the lines after it of greater depth), so the
+// same rule is walked down the lines: under a folded comment every line of greater depth is collapsed by its parent,
+// the first line of the same depth or less ends it. Taken from Jerboa, AGPL-3.0: this part stays under AGPL-3.0.
+// https://github.com/LemmyNet/jerboa/blob/main/app/src/main/java/com/jerboa/ui/components/comment/CommentNode.kt#commentNodeItem
+// not ported: commentNodeItem's offsets, swipe actions, votes, action bar, view source and ShowMoreChildrenNode
+// (Frontr has no account; Reddit's own More line stands for showMoreChildren)
+/** For each line, whether a folded comment above it hides it. */
+internal fun isCollapsedByParent(nodes: List<CommentLine>, isExpanded: (commentId: String) -> Boolean): BooleanArray {
+    val isCollapsedByParent = BooleanArray(nodes.size)
+    // The depth of the folded comment whose replies are being walked, null when none is.
+    var foldedDepth: Int? = null
+    nodes.forEachIndexed { index, node ->
+        if (foldedDepth != null && node.depth > foldedDepth!!) {
+            isCollapsedByParent[index] = true
+            return@forEachIndexed
+        }
+        foldedDepth = null
+        if (node is CommentLine.Reply && !isExpanded(node.post.id)) foldedDepth = node.depth
+    }
+    return isCollapsedByParent
+}
+
+// Jerboa's CommentNodeHeader shows collapsedCommentsCount (commentView.counts.child_count) on a folded comment's line;
+// Reddit's page gives no count, so it is the replies on the page under the comment: the Reply lines after it of
+// greater depth, up to the first of the same depth or less. Taken from Jerboa, AGPL-3.0: this part stays under AGPL-3.0.
+// https://github.com/LemmyNet/jerboa/blob/main/app/src/main/java/com/jerboa/ui/components/comment/CommentNode.kt#commentNodeItem
+/** How many replies a fold of the comment at [index] hides. */
+internal fun collapsedCommentsCount(nodes: List<CommentLine>, index: Int): Int {
+    val depth = nodes[index].depth
+    var collapsedCommentsCount = 0
+    for (node in nodes.subList(index + 1, nodes.size)) {
+        if (node.depth <= depth) break
+        if (node is CommentLine.Reply) collapsedCommentsCount++
+    }
+    return collapsedCommentsCount
+}
+
+// The folded comments' ids, kept in the page's saved state as a list of strings.
+// https://github.com/androidx/androidx/blob/androidx-main/compose/runtime/runtime-saveable/src/commonMain/kotlin/androidx/compose/runtime/saveable/ListSaver.kt#listSaver
+internal val unExpandedCommentsSaver = listSaver<Set<String>, String>(save = { it.toList() }, restore = { it.toSet() })
+
+// Jerboa's commentNodeItem draws each line in AnimatedVisibility(visible = !isCollapsedByParent, expandVertically,
+// shrinkVertically); the springs here are the theme's motion scheme (Material 3 Expressive's), none when the system
+// removes animations. Taken from Jerboa, AGPL-3.0: this part stays under AGPL-3.0.
+// https://github.com/LemmyNet/jerboa/blob/main/app/src/main/java/com/jerboa/ui/components/comment/CommentNode.kt#commentNodeItem
+@Composable
+private fun CommentNodeItem(visible: Boolean, content: @Composable () -> Unit) {
+    val motionScheme = MaterialTheme.motionScheme
+    AnimatedVisibility(
+        visible = visible,
+        enter = expandVertically(motionScheme.defaultSpatialSpec()) + fadeIn(motionScheme.defaultEffectsSpec()),
+        exit = shrinkVertically(motionScheme.defaultSpatialSpec()) + fadeOut(motionScheme.fastEffectsSpec())
+    ) { content() }
+}
+
+// Ported from Jerboa's calculateBorderColor: depth 0 has no line (the page's own colour), each deeper level takes the
+// next colour of the list, cycling. Jerboa's colorList is fixed colours; here it is the scheme's own roles, which read
+// on the page by day and by night: primary, tertiary, secondary, then their containers' "on" tones.
+// Taken from Jerboa, AGPL-3.0: this part stays under AGPL-3.0.
+// https://github.com/LemmyNet/jerboa/blob/main/app/src/main/java/com/jerboa/ui/components/comment/CommentNode.kt#calculateBorderColor
+@Composable
+private fun calculateBorderColor(defaultBackground: Color, depth: Int): Color {
+    val scheme = MaterialTheme.colorScheme
+    val colorList = listOf(
+        scheme.primary,
+        scheme.tertiary,
+        scheme.secondary,
+        scheme.onPrimaryContainer,
+        scheme.onTertiaryContainer,
+        scheme.onSecondaryContainer
+    )
+    return if (depth == 0) {
+        defaultBackground
+    } else {
+        colorList[depth.minus(1).mod(colorList.size)]
+    }
+}
+
+// Ported from Infinity's CommentsRecyclerViewAdapterNew (comment.isSubmitter() colours the author and marks it): Reddit's
+// saved page has no is_submitter attribute, so the comment's author is matched to the post's (relatedHandle). A deleted
+// author never matches. Taken from Infinity, AGPL-3.0: this part stays under AGPL-3.0.
+// https://github.com/Docile-Alligator/Infinity-For-Reddit/blob/master/app/src/main/java/ml/docilealligator/infinityforreddit/adapters/CommentsRecyclerViewAdapterNew.java#L413-L420
+// not ported: isModerator, mModeratorColor and the shield (no saved page shows the attribute yet), the mic drawable
+// (the mark is the word OP), mCurrentUserColor (no account)
+/** Whether [comment] is written by the author of [post]. */
+internal fun isSubmitter(comment: Post, post: Post): Boolean {
+    val authorPrefixed = post.relatedHandle?.takeIf { it.isNotBlank() }?.let { "u/$it" } ?: return false
+    return comment.authorName.equals(authorPrefixed, ignoreCase = true)
+}
+
+// Ported from Jerboa's scrollToNextParentComment and scrollToPreviousParentComment, the nearest index of a top
+// comment after (or before) the first visible item, split out so it can be tested. Taken from Jerboa, AGPL-3.0: this
+// part stays under AGPL-3.0.
+// https://github.com/LemmyNet/jerboa/blob/main/app/src/main/java/com/jerboa/Utils.kt#scrollToNextParentComment
+internal fun nearestNextIndex(parentListStateIndexes: List<Int>, firstVisibleItemIndex: Int): Int? =
+    parentListStateIndexes.firstOrNull { parentIndex -> parentIndex > firstVisibleItemIndex }
+
+internal fun nearestPreviousIndex(parentListStateIndexes: List<Int>, firstVisibleItemIndex: Int): Int? =
+    parentListStateIndexes.lastOrNull { parentIndex -> parentIndex < firstVisibleItemIndex }
+
+// Jerboa's commentNodeItem calls addToParentIndexes for each node of depth 0 and increaseLazyListIndexTracker for each
+// item; Frontr's items before the comments are known (ConversationView: the earlier posts and their label, the post,
+// the thread and its label), so the lazy index of each top comment is counted from the conversation.
+// Taken from Jerboa, AGPL-3.0: this part stays under AGPL-3.0.
+// https://github.com/LemmyNet/jerboa/blob/main/app/src/main/java/com/jerboa/ui/components/comment/CommentNode.kt#commentNodeItem
+/** The lazy list's index of the first comment line, as ConversationView lays its items. */
+internal fun firstCommentIndex(conversation: Conversation?): Int {
+    var lazyListIndexTracker = 0
+    val ancestors = conversation?.ancestors.orEmpty()
+    if (ancestors.isNotEmpty()) lazyListIndexTracker += 1 + ancestors.size
+    lazyListIndexTracker += 1
+    val continuation = conversation?.continuation.orEmpty()
+    if (continuation.isNotEmpty()) lazyListIndexTracker += 1 + continuation.size
+    return lazyListIndexTracker
+}
+
+/** The lazy list's index of every top comment (depth 0). */
+internal fun parentListStateIndexes(firstCommentIndex: Int, nodes: List<CommentLine>): List<Int> =
+    nodes.indices.filter { nodes[it] is CommentLine.Reply && nodes[it].depth == 0 }.map { firstCommentIndex + it }
+
+// Ported from Jerboa's Utils.kt: a coroutine of the screen's scope scrolls the list to the nearest top comment.
+// Taken from Jerboa, AGPL-3.0: this part stays under AGPL-3.0.
+// https://github.com/LemmyNet/jerboa/blob/main/app/src/main/java/com/jerboa/Utils.kt#scrollToNextParentComment
+// not ported: the rest of Utils.kt (Lemmy's links, votes, locales and the rest of the app's helpers)
+internal fun scrollToNextParentComment(scope: CoroutineScope, parentListStateIndexes: List<Int>, listState: LazyListState) {
+    scope.launch {
+        nearestNextIndex(parentListStateIndexes, listState.firstVisibleItemIndex)?.let { nearestNextIndex ->
+            listState.animateScrollToItem(nearestNextIndex)
+        }
+    }
+}
+
+internal fun scrollToPreviousParentComment(scope: CoroutineScope, parentListStateIndexes: List<Int>, listState: LazyListState) {
+    scope.launch {
+        nearestPreviousIndex(parentListStateIndexes, listState.firstVisibleItemIndex)?.let { nearestPreviousIndex ->
+            listState.animateScrollToItem(nearestPreviousIndex)
+        }
+    }
+}
+
+// Ported from Frontr's FloatingAction (the kit's round pane of glass, a FAB's resting elevation, the icon in the
+// accent) with ScrollUpButton's fade and scale in and out, given a long press as well: a tap goes to the next top
+// comment, a long press to the previous one (Jerboa's two scrolls).
+// https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/component/FloatingPane.kt#FloatingAction
+// https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/component/ScrollUpButton.kt#ScrollUpButton
+// not ported: FloatingAction's tint parameter (always the accent), ScrollUpButton's text (no count)
+@Composable
+private fun NextCommentAction(
+    visible: Boolean,
+    listState: LazyListState,
+    parentListStateIndexes: List<Int>,
+    modifier: Modifier = Modifier
+) {
+    val haptics = rememberHaptics()
+    val scope = rememberCoroutineScope()
+    val motionScheme = MaterialTheme.motionScheme
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(motionScheme.defaultEffectsSpec()) + scaleIn(motionScheme.defaultSpatialSpec(), initialScale = 0.8f),
+        exit = fadeOut(motionScheme.fastEffectsSpec()) + scaleOut(motionScheme.defaultSpatialSpec(), targetScale = 0.8f),
+        modifier = modifier
+    ) {
+        FloatingPane(shape = CircleShape, shadowElevation = ElevationTokens.Level3) {
+            Box(
+                Modifier
+                    .size(TopActionSize)
+                    .clip(CircleShape)
+                    .combinedClickable(
+                        role = Role.Button,
+                        onLongClickLabel = "Previous comment",
+                        onLongClick = {
+                            haptics.tick()
+                            scrollToPreviousParentComment(scope, parentListStateIndexes, listState)
+                        },
+                        onClick = {
+                            haptics.tick()
+                            scrollToNextParentComment(scope, parentListStateIndexes, listState)
+                        }
+                    )
+                    .semantics { contentDescription = "Next comment" },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(FrontrIcons.ArrowDown, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+            }
+        }
+    }
+}
+
 /**
- * A comment on the page, no card: it opens nothing. The author's icon (32 dp), "u/name," in titleSmall and the time in
+ * A comment on the page, no card. A tap folds it, as Jerboa's commentNodeItem toggles isExpanded on a click: the
+ * header stays, "u/name, +N" in place of the time (collapsedCommentsCount), the body goes in AnimatedVisibility
+ * (expandVertically, shrinkVertically). A long press opens the readers' long press menu (HoldMenu, as PostActions opens
+ * it on a post: menuOpen, bounds, the original hidden while open) with Copy text and Share. The text is no longer in a
+ * SelectionContainer: its long press would select instead of opening the menu, whose Copy text gives the whole text.
+ * Taken from Jerboa, AGPL-3.0: the fold stays under AGPL-3.0.
+ * https://github.com/LemmyNet/jerboa/blob/main/app/src/main/java/com/jerboa/ui/components/comment/CommentNode.kt#commentNodeItem
+ * not ported: commentNodeItem's swipe actions, votes, action bar and view source (no account in Frontr)
+ */
+@Composable
+private fun Comment(
+    post: Post,
+    depth: Int,
+    isExpanded: Boolean,
+    collapsedCommentsCount: Int,
+    isSubmitter: Boolean,
+    toggleExpanded: () -> Unit,
+    onOpenProfile: (String) -> Unit,
+    onOpenMedia: (Int) -> Unit,
+    downloader: MediaDownloader,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val haptics = rememberHaptics()
+    // PostActions' menuOpen and bounds: the comment's place in its window, which HoldMenu lifts the copy from.
+    var menuOpen by remember { mutableStateOf(false) }
+    var bounds by remember { mutableStateOf(Rect.Zero) }
+    val folded = pluralStringResource(R.plurals.post_replies, collapsedCommentsCount, collapsedCommentsCount.toString())
+    if (menuOpen) {
+        HoldMenu(
+            bounds = bounds,
+            actions = listOf(
+                HoldAction(FrontrIcons.ContentCopy, "Copy text", run = { copyText(context, post.text) }),
+                HoldAction(FrontrIcons.Share, "Share", run = { share(context, post.permalink) })
+            ),
+            onDismiss = { menuOpen = false }
+        ) {
+            CommentContent(post, depth, isExpanded, collapsedCommentsCount, isSubmitter, onOpenProfile, onOpenMedia, downloader, Modifier)
+        }
+    }
+    CommentContent(
+        post, depth, isExpanded, collapsedCommentsCount, isSubmitter, onOpenProfile, onOpenMedia, downloader,
+        modifier
+            .onGloballyPositioned { bounds = it.boundsInWindow() }
+            .graphicsLayer { alpha = if (menuOpen) 0f else 1f }
+            .combinedClickable(
+                onClickLabel = if (isExpanded) "Fold" else "Open",
+                onLongClickLabel = "Copy or share",
+                onLongClick = {
+                    haptics.firm()
+                    menuOpen = true
+                },
+                onClick = toggleExpanded
+            )
+            .semantics { if (!isExpanded) stateDescription = "Folded, $folded" }
+    )
+}
+
+/**
+ * The comment as drawn on the page and lifted by HoldMenu (Jerboa's swipeableContent in commentNodeItem: the header
+ * always, the body only while isExpanded). The author's icon (32 dp), "u/name," in titleSmall and the time in
  * bodyMedium on one line, the text, the score under it. A reply is set in 16 dp per depth with a 2 dp thread line
- * (outlineVariant) on its start side, drawn as AndroidX's MatchParentDividerForText does: a Row of intrinsic minimum
- * height whose divider fills it. The name's tap target, the linkified text, the media and the link card are PostBody's:
+ * on its start side, its colour by depth (calculateBorderColor), drawn as AndroidX's MatchParentDividerForText does: a
+ * Row of intrinsic minimum height whose divider fills it. The name's tap target, the linkified text, the media and the
+ * link card are PostBody's. "OP" after the name marks the post's author (Infinity's isSubmitter).
+ * Taken from Jerboa and Infinity, AGPL-3.0: the fold, the colours and the mark stay under AGPL-3.0.
+ * https://github.com/LemmyNet/jerboa/blob/main/app/src/main/java/com/jerboa/ui/components/comment/CommentNode.kt#commentNodeItem
  * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt#PostBody
  * https://github.com/androidx/androidx/blob/androidx-main/compose/foundation/foundation-layout/samples/src/main/java/androidx/compose/foundation/layout/samples/IntrinsicSample.kt#MatchParentDividerForText
  * Its layout is the draft's, from Infinity's item_comment.xml (author_icon, author, content, score).
@@ -470,16 +796,20 @@ private const val MAX_INDENT = 5
  * not ported: PostBody's title, context line, quote block, full date, stats line and the action buttons (a comment has none)
  */
 @Composable
-private fun Comment(
+private fun CommentContent(
     post: Post,
     depth: Int,
+    isExpanded: Boolean,
+    collapsedCommentsCount: Int,
+    isSubmitter: Boolean,
     onOpenProfile: (String) -> Unit,
     onOpenMedia: (Int) -> Unit,
     downloader: MediaDownloader,
-    modifier: Modifier = Modifier
+    modifier: Modifier
 ) {
     val uriHandler = LocalUriHandler.current
     val author = post.authorName.removePrefix("u/")
+    val motionScheme = MaterialTheme.motionScheme
     Row(
         modifier
             .fillMaxWidth()
@@ -487,9 +817,10 @@ private fun Comment(
             .height(IntrinsicSize.Min)
     ) {
         if (depth > 0) {
+            val borderColor = calculateBorderColor(MaterialTheme.colorScheme.background, depth)
             Box(
                 Modifier.width(2.dp).fillMaxHeight().clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.outlineVariant)
+                    .background(borderColor)
             )
             Spacer(Modifier.width((INDENT_STEP - 2).dp))
         }
@@ -519,9 +850,23 @@ private fun Comment(
                                     RedditLink.userUrl(author)?.let(uriHandler::openUri)
                                 }
                         )
+                        // Infinity's isSubmitter colours the author in mSubmitterColor; here the word OP after the name,
+                        // in the accent, read as what it means.
+                        if (isSubmitter) {
+                            Text(
+                                " OP",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.semantics { contentDescription = "author of the post" }
+                            )
+                        }
                         Text(
-                            // The comma is drawn outside the name's clipped tap target, which cut its tail.
-                            ", ${relativeTime(post.publishedAtMillis)}",
+                            // The comma is drawn outside the name's clipped tap target, which cut its tail. Folded, the
+                            // count of the replies it hides in place of the time (Jerboa's collapsedCommentsCount).
+                            if (isExpanded || collapsedCommentsCount == 0) ", ${relativeTime(post.publishedAtMillis)}"
+                            else ", +$collapsedCommentsCount",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -529,6 +874,12 @@ private fun Comment(
                         )
                     }
                 }
+                AnimatedVisibility(
+                    visible = isExpanded,
+                    enter = expandVertically(motionScheme.defaultSpatialSpec()) + fadeIn(motionScheme.defaultEffectsSpec()),
+                    exit = shrinkVertically(motionScheme.defaultSpatialSpec()) + fadeOut(motionScheme.fastEffectsSpec())
+                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val linkColor = MaterialTheme.colorScheme.primary
                 // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt#PostBody
                 // (its body: linkify's annotated text in a SelectionContainer, remembered by the post's id and text),
@@ -566,9 +917,7 @@ private fun Comment(
                     val annotated = remember(post.id, post.text, post.links, linkColor) {
                         linkify(post.text, post.links, linkColor, onOpenProfile)
                     }
-                    SelectionContainer {
-                        Text(annotated, style = MaterialTheme.typography.bodyLarge)
-                    }
+                    Text(annotated, style = MaterialTheme.typography.bodyLarge)
                 }
                 if (post.media.isNotEmpty()) {
                     MediaBlock(
@@ -594,6 +943,8 @@ private fun Comment(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                }
+                }
                 }
             }
         }
@@ -838,4 +1189,11 @@ private fun share(context: Context, url: String) {
 private fun copy(context: Context, url: String) {
     context.getSystemService(ClipboardManager::class.java)
         ?.setPrimaryClip(ClipData.newPlainText("Post link", url))
+}
+
+// Ported from copy above (the published PostDetailScreen's copy): a comment's whole text on the clipboard.
+// https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt#copy
+private fun copyText(context: Context, text: String) {
+    context.getSystemService(ClipboardManager::class.java)
+        ?.setPrimaryClip(ClipData.newPlainText("Comment", text))
 }
