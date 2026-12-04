@@ -2,6 +2,8 @@ package com.frontr.app.data.repository
 
 import com.frontr.app.core.debug.RequestLog
 import com.frontr.app.core.media.AutoMediaDownloader
+import com.frontr.app.core.media.OfflineMedia
+import com.frontr.app.data.marks.PostMarks
 import com.frontr.app.core.model.Feed
 import com.frontr.app.core.model.MediaItem
 import com.frontr.app.core.model.MediaType
@@ -51,6 +53,8 @@ class SensitivePostsTest {
     private lateinit var cache: FeedCache
     private lateinit var feeds: FeedRepository
     private lateinit var timeline: TimelineRepository
+    private lateinit var postMarks: PostMarks
+    private lateinit var offline: OfflineMedia
 
     @Before
     fun setUp() {
@@ -75,7 +79,9 @@ class SensitivePostsTest {
         val api = RedditApi(client, HostThrottle(), log, { null }, WebCookieJar())
         accounts = AccountStore(context)
         cache = FeedCache(context, log)
-        feeds = FeedRepository(api, accounts, cache)
+        postMarks = PostMarks(context)
+        offline = OfflineMedia(context)
+        feeds = FeedRepository(api, accounts, cache, postMarks, offline)
         timeline = TimelineRepository(accounts, feeds, cache)
     }
 
@@ -170,6 +176,74 @@ class SensitivePostsTest {
         assertTrue(plain.main!!.spoiler)
         // Nothing but Reddit's pages was asked for: no media address.
         assertTrue(requested.all { it.startsWith("https://www.reddit.com/") })
+    }
+
+    // Point 77: Liked, Archived and the media saved for offline reading keep their own copies, so a read that leaves a
+    // post out drops those too (FeedRepository.forgetLeftOut), and a post still shown keeps them.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/data/repository/FeedRepository.kt#leaveOutSensitive
+    private fun saveMedia(post: Post) =
+        offline.fileFor(post.id, post.authorHandle, 0, post.media.first()).apply { writeText("saved") }
+
+    private fun markAndSave(post: Post) {
+        postMarks.toggleLike(post)
+        postMarks.toggleArchive(post)
+        saveMedia(post)
+    }
+
+    private suspend fun savedIds() = offline.entries().map { it.postId }.toSet()
+
+    @Test
+    fun `a liked and an archived copy of a post left out go with its saved media, a post shown keeps them`() = runBlocking {
+        accounts.add("examples")
+        markAndSave(stored("bad1", 1))
+        markAndSave(stored("ok2", 4))
+
+        page = pageData(isNsfw = false) + post("bad1", "nsfw", 1) + post("ok2", "", 4)
+        timeline.refresh()
+
+        val marks = postMarks.marks.value
+        assertFalse(marks.isLiked("t3_bad1"))
+        assertFalse(marks.isArchived("t3_bad1"))
+        assertTrue(marks.isLiked("t3_ok2"))
+        assertTrue(marks.isArchived("t3_ok2"))
+        assertEquals(setOf("t3_ok2"), savedIds())
+    }
+
+    @Test
+    fun `a community marked sensitive takes its liked and archived copies and its saved media`() = runBlocking {
+        accounts.add("examples")
+        // Not on the page read: the community's own mark takes it.
+        markAndSave(stored("old3", 0))
+        val elsewhere = stored("other1", 0).copy(authorHandle = "other", authorName = "r/Other")
+        markAndSave(elsewhere)
+
+        page = pageData(isNsfw = true) + post("in4", "", 1)
+        timeline.refresh()
+
+        val marks = postMarks.marks.value
+        assertFalse(marks.isLiked("t3_old3"))
+        assertFalse(marks.isArchived("t3_old3"))
+        assertTrue(marks.isLiked("t3_other1"))
+        assertTrue(marks.isArchived("t3_other1"))
+        assertEquals(setOf("t3_other1"), savedIds())
+    }
+
+    @Test
+    fun `a sensitive post opened by its link takes its liked and archived copies and its saved media`() = runBlocking {
+        markAndSave(stored("bad4", 1))
+        markAndSave(stored("ok4", 2))
+
+        page = pageData(isNsfw = false) + post("bad4", "nsfw", 1)
+        assertTrue((feeds.loadConversation("t3_bad4") as Outcome.Success).value.sensitive)
+        page = pageData(isNsfw = false) + post("ok4", "", 2)
+        assertFalse((feeds.loadConversation("t3_ok4") as Outcome.Success).value.sensitive)
+
+        val marks = postMarks.marks.value
+        assertFalse(marks.isLiked("t3_bad4"))
+        assertFalse(marks.isArchived("t3_bad4"))
+        assertTrue(marks.isLiked("t3_ok4"))
+        assertTrue(marks.isArchived("t3_ok4"))
+        assertEquals(setOf("t3_ok4"), savedIds())
     }
 
     // The start's sweep (requests.md point 76), as FrontrApplication runs it: posts stored by a version that did not

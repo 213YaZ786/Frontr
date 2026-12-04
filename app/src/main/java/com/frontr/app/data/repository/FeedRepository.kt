@@ -2,6 +2,8 @@ package com.frontr.app.data.repository
 
 import com.frontr.app.core.common.Outcome
 import com.frontr.app.core.link.RedditLink
+import com.frontr.app.core.media.OfflineMedia
+import com.frontr.app.data.marks.PostMarks
 import com.frontr.app.core.model.CommentLine
 import com.frontr.app.core.model.Conversation
 import com.frontr.app.core.model.Feed
@@ -20,15 +22,61 @@ import com.frontr.app.data.reddit.RedditApi
 class FeedRepository(
     private val api: RedditApi,
     private val accounts: AccountStore,
-    private val cache: FeedCache
+    private val cache: FeedCache,
+    private val postMarks: PostMarks,
+    private val offline: OfflineMedia
 ) {
 
     /**
      * A followed sub comes in the order chosen for it, Popular from its
      * country; a sub only opened, in Reddit's default order. Further pages
-     * keep what the first one was asked with.
+     * keep what the first one was asked with. What a read leaves out also
+     * leaves Liked, Archived and the saved media (forgetLeftOut).
      */
-    suspend fun loadFeed(handle: String, cursor: String? = null): Outcome<Feed> = leaveOutSensitive(readFeed(handle, cursor))
+    suspend fun loadFeed(handle: String, cursor: String? = null): Outcome<Feed> =
+        leaveOutSensitive(readFeed(handle, cursor)).also { outcome ->
+            if (outcome is Outcome.Success) {
+                forgetLeftOut(outcome.value.leftOut, if (outcome.value.sensitive) outcome.value.handle else null)
+            }
+        }
+
+    // Point 77. Built on Frontr's own leaveOutSensitive, which gives the ids a read leaves out:
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/data/repository/FeedRepository.kt#leaveOutSensitive
+    // and the calls that drop a copy of a post: PostMarks' toggleLike and toggleArchive on its marks
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/data/marks/PostMarks.kt#PostMarks
+    // and OfflineMedia's entries and delete
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/core/media/OfflineMedia.kt#OfflineMedia
+    // not ported: toggleLike (PostMarks' own, called as it is: a liked copy marked again leaves Liked)
+    // not ported: toggleArchive (PostMarks' own, called as it is: an archived copy marked again leaves Archived)
+    // not ported: change (PostMarks' private writer, reached through toggleLike and toggleArchive)
+    // not ported: read (PostMarks' loader)
+    // not ported: entries (OfflineMedia's own, called as it is)
+    // not ported: delete (OfflineMedia's own, called as it is)
+    // not ported: fileFor (saving, not forgetting)
+    // not ported: localPath (OfflineMedia's index, read by the screens)
+    // not ported: key (OfflineMedia's index)
+    // not ported: refresh (delete runs it)
+    // not ported: sizeBytes (Settings' storage line)
+    // not ported: clear (Settings' Delete every saved file)
+    // not ported: keepOnly (the cache's trim)
+    // not ported: isDownloadActive (OfflineMedia's transfers)
+    // not ported: downloadManagerQuery (OfflineMedia's transfers)
+    // not ported: name (the saved file's name, written when saving)
+    // not ported: parse (entries runs it)
+    // not ported: extensionOf (the saved file's name)
+    /**
+     * Liked and Archived keep their own copy of each post, and the media saved for offline reading its own files:
+     * a copy made before a mark was read goes with the stored one ([leftOut]), and every copy of a community
+     * marked sensitive ([account]). Left, they would still show in Liked, Archived and Saved media.
+     */
+    private suspend fun forgetLeftOut(leftOut: Set<String>, account: String?) {
+        if (leftOut.isEmpty() && account == null) return
+        fun gone(id: String, author: String) = id in leftOut || (account != null && author.equals(account, ignoreCase = true))
+        val current = postMarks.marks.value
+        current.liked.filter { gone(it.id, it.authorHandle) }.forEach(postMarks::toggleLike)
+        current.archived.filter { gone(it.id, it.authorHandle) }.forEach(postMarks::toggleArchive)
+        offline.entries().filter { gone(it.postId, it.handle) }.forEach { offline.delete(it.file) }
+    }
 
     // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/data/repository/FeedRepository.kt#loadFeed
     // (its body as it was, under this name: loadFeed now passes what it reads through leaveOutSensitive).
@@ -120,6 +168,8 @@ class FeedRepository(
         if (outcome !is Outcome.Success) return outcome
         val conversation = outcome.value
         if (!conversation.sensitive && conversation.main?.sensitive != true) return outcome
+        // Its liked or archived copy and its saved media go too, as Yiḍ's loadConversation forgets a labelled main.
+        forgetLeftOut(setOfNotNull(id, conversation.main?.id), null)
         return Outcome.Success(
             Conversation(ancestors = emptyList(), main = null, continuation = emptyList(), comments = emptyList(), host = conversation.host, sensitive = true)
         )
