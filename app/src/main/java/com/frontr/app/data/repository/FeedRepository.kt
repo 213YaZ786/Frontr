@@ -24,21 +24,33 @@ class FeedRepository(
     private val accounts: AccountStore,
     private val cache: FeedCache,
     private val postMarks: PostMarks,
-    private val offline: OfflineMedia
+    private val offline: OfflineMedia,
+    /**
+     * Settings' "Sensitive communities" (point 88), read at each read: on, what Reddit marks comes in as read (PostCard
+     * covers each marked post until Show); off, leaveOutSensitive as before. Infinity's allowNSFW, taken from the
+     * setting at each change and read by its filter on every post:
+     * https://github.com/Docile-Alligator/Infinity-For-Reddit/blob/master/app/src/main/java/ml/docilealligator/infinityforreddit/fragments/PostFragment.java#L1214-L1219
+     * https://github.com/Docile-Alligator/Infinity-For-Reddit/blob/master/app/src/main/java/ml/docilealligator/infinityforreddit/postfilter/PostFilter.java#L140-L142
+     */
+    private val showSensitive: () -> Boolean = { false }
 ) {
 
     /**
      * A followed sub comes in the order chosen for it, Popular from its
      * country; a sub only opened, in Reddit's default order. Further pages
      * keep what the first one was asked with. What a read leaves out also
-     * leaves Liked, Archived and the saved media (forgetLeftOut).
+     * leaves Liked, Archived and the saved media (forgetLeftOut). With
+     * Settings' Sensitive communities on, nothing is left out and nothing forgotten.
      */
-    suspend fun loadFeed(handle: String, cursor: String? = null): Outcome<Feed> =
-        leaveOutSensitive(readFeed(handle, cursor)).also { outcome ->
+    suspend fun loadFeed(handle: String, cursor: String? = null): Outcome<Feed> {
+        val read = readFeed(handle, cursor)
+        if (showSensitive()) return read
+        return leaveOutSensitive(read).also { outcome ->
             if (outcome is Outcome.Success) {
                 forgetLeftOut(outcome.value.leftOut, if (outcome.value.sensitive) outcome.value.handle else null)
             }
         }
+    }
 
     // Point 77. Built on Frontr's own leaveOutSensitive, which gives the ids a read leaves out:
     // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/data/repository/FeedRepository.kt#leaveOutSensitive
@@ -96,7 +108,8 @@ class FeedRepository(
     // Ported from https://github.com/bluesky-social/social-app/blob/main/src/components/moderation/ContentHider.tsx#ContentHider
     // (its blur with noOverride: content no tap can show). What Reddit marks NSFW is noOverride here: it never leaves
     // this repository, so no list, Coil, the player, a save or a notification ever sees it. Bluesky hides it under a
-    // pane; Frontr does not keep it at all (the faith rule), and there is no setting to show it.
+    // pane; Frontr does not keep it at all (the faith rule) unless Settings' Sensitive communities is on (point 88:
+    // loadFeed then skips this, and PostCard's ContentHider covers each marked post as a spoiler).
     // not ported: ContentHider's drawing of its children, ContentHiderActive, labelName, the override and its Show button
     // (a spoiler's, ported in PostCard's ContentHider), ModerationDetailsDialog (nothing to explain), ignoreMute and
     // isJustAMute (muted words fold a post in FoldedPost)
@@ -161,13 +174,14 @@ class FeedRepository(
     /**
      * A post's comments. Never cached: they change all the time. A post marked sensitive, or of a community marked so,
      * comes back as an empty conversation that says so ([Conversation.sensitive]): no post, no comment, no address of
-     * its media reaches the screen (leaveOutSensitive's rule, for a post opened by a link).
+     * its media reaches the screen (leaveOutSensitive's rule, for a post opened by a link). With Settings' Sensitive
+     * communities on it comes back as read, its post marked (the page covers it until Show).
      */
     suspend fun loadConversation(id: String): Outcome<Conversation> {
         val outcome = api.post(id)
         if (outcome !is Outcome.Success) return outcome
         val conversation = outcome.value
-        if (!conversation.sensitive && conversation.main?.sensitive != true) return outcome
+        if (showSensitive() || (!conversation.sensitive && conversation.main?.sensitive != true)) return outcome
         // Its liked or archived copy and its saved media go too, as Yiḍ's loadConversation forgets a labelled main.
         forgetLeftOut(setOfNotNull(id, conversation.main?.id), null)
         return Outcome.Success(

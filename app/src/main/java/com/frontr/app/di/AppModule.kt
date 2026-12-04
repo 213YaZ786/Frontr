@@ -61,7 +61,11 @@ val appModule = module {
     }
     single { WebCookieJar() }
     single { WebPages(androidContext(), get()) }
-    single { RedditApi(get(), get(), get(), get<WebPages>(), get<WebCookieJar>()) }
+    // Settings' Sensitive communities (point 88) read at each use, as FeedCache reads Keep posts below.
+    single {
+        val settings: SettingsStore = get()
+        RedditApi(get(), get(), get(), get<WebPages>(), get<WebCookieJar>()) { settings.current.showSensitive }
+    }
     single { ConnectivityMonitor(androidContext()) }
     // Reddit hands out its videos as MP4 files, saved as they are.
     single { MediaDownloader(androidContext(), get(named("appScope"))) { file -> file } }
@@ -75,19 +79,22 @@ val appModule = module {
     single { AccountStore(androidContext()) }
     single { PostMarks(androidContext()) }
     single { LinkRouter() }
-    single { FeedRepository(get(), get(), get(), get(), get()) }
     single {
         val settings: SettingsStore = get()
-        FeedCache(androidContext(), get()) { settings.current.keepPostsDays }
+        FeedRepository(get(), get(), get(), get(), get()) { settings.current.showSensitive }
+    }
+    single {
+        val settings: SettingsStore = get()
+        FeedCache(androidContext(), get(), { settings.current.keepPostsDays }) { settings.current.showSensitive }
     }
     single { SettingsStore(androidContext()) }
     single { TimelineRepository(get(), get(), get()) }
 
     viewModel { AccountsViewModel(get(), get(), get()) }
-    viewModel { PostDetailViewModel(get(), get(), get()) }
+    viewModel { PostDetailViewModel(get(), get(), get(), get()) }
     viewModel { SearchViewModel(get(), get()) }
-    viewModel { FeedViewModel(get(), get(), get(), get()) }
+    viewModel { FeedViewModel(get(), get(), get(), get(), get()) }
     viewModel { TimelineViewModel(get(), get(), get(), get(), get(), get()) }
     viewModel { SettingsViewModel(get(), get(), get(), get(), androidContext()) }
-    viewModel { SavedMediaViewModel(get()) }
+    viewModel { SavedMediaViewModel(get(), get(), get(), get()) }
 }

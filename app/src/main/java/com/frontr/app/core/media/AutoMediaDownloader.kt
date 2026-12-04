@@ -129,7 +129,8 @@ class AutoMediaDownloader(
          */
         internal fun selectFresh(posts: List<Post>, since: Long, max: Int): List<Post> {
             // A spoiler's media waits for the reader's Show, a sensitive post's is never fetched (FeedRepository
-            // leaves those out already; this is the saver's own guard).
+            // leaves those out already; this is the saver's own guard). With Settings' Sensitive communities on
+            // (point 88) a sensitive post's media waits for Show as a spoiler's: never saved without being asked.
             val candidates = posts.filter { !it.isPinned && it.media.isNotEmpty() && !it.spoiler && !it.sensitive }
             val newest = candidates.maxOfOrNull { it.publishedAtMillis } ?: return emptyList()
             if (since == 0L || since > newest) {

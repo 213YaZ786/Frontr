@@ -131,6 +131,22 @@ private fun keepPlaceTile(checked: Boolean, onChange: (Boolean) -> Unit) = Setti
     checked = checked, onChange = onChange
 )
 
+// Reading's "Sensitive communities" (point 88), Infinity's NSFW switch: off by default, its change saved at once
+// (SettingsViewModel.setShowSensitive), its section a page of the settings
+// https://github.com/Docile-Alligator/Infinity-For-Reddit/blob/master/app/src/main/java/ml/docilealligator/infinityforreddit/settings/NsfwAndSpoilerFragment.java#onCreateView
+// built as Reading's other switch, a function of its own for the same reason
+// https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#keepPlaceTile
+// not ported: keepPlaceTile (Reading's other switch, kept as it is)
+// not ported: onCreateView's blurNsfw, doNotBlurNsfwInNsfwSubreddits and blurSpoiler switches (a marked post and a
+// spoiler are always covered: one switch), disableNsfwForever (no lock), the warning dialog over the page (no pane of
+// text), the per-account keys (no accounts), EventBus (the settings flow), setVisibility of the switches under it
+// not ported: onApplyWindowInsets, applyCustomTheme, onAttach (a fragment's insets, colours and activity)
+private fun sensitiveTile(checked: Boolean, onChange: (Boolean) -> Unit) = SettingsSwitchTile(
+    id = "sensitive", name = "Sensitive communities", title = "Sensitive communities", icon = FrontrIcons.Shield,
+    summary = if (checked) "Shown behind a pane" else "Hidden",
+    checked = checked, onChange = onChange
+)
+
 // Appearance's switches, moved out of SettingsScreen unchanged for the same reason.
 // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#SettingsScreen
 // not ported: askForDownloadNotifications, onNotifyChange, SettingsScreen (stay in SettingsScreen below, not Appearance's switches)
@@ -385,7 +401,8 @@ fun SettingsScreen(
             )
         ),
         READING to listOf(
-            keepPlaceTile(settings.keepPlace, viewModel::setKeepPlace)
+            keepPlaceTile(settings.keepPlace, viewModel::setKeepPlace),
+            sensitiveTile(settings.showSensitive, viewModel::setShowSensitive)
         ),
         BACKGROUND to listOf(
             SettingsSwitchTile(

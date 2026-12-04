@@ -10,6 +10,7 @@ import com.frontr.app.core.model.Post
 import com.frontr.app.data.cache.FeedCache
 import com.frontr.app.data.read.PostVisits
 import com.frontr.app.data.repository.FeedRepository
+import com.frontr.app.data.settings.SettingsStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,7 +47,9 @@ data class PostDetailUiState(
 class PostDetailViewModel(
     private val cache: FeedCache,
     private val repository: FeedRepository,
-    private val visits: PostVisits
+    private val visits: PostVisits,
+    /** Settings' Sensitive communities (point 88): on, a marked post's page opens, covered until Show. */
+    private val settings: SettingsStore
 ) : ViewModel() {
 
     /** What Share and Copy link hand out: the post's reddit.com address. */
@@ -71,7 +74,7 @@ class PostDetailViewModel(
         loadedId = id
         hint = from
         viewModelScope.launch {
-            val known = (cache.find(id, from) ?: RecentPosts.get(id))?.takeUnless { it.sensitive }
+            val known = (cache.find(id, from) ?: RecentPosts.get(id))?.takeUnless { it.sensitive && !settings.current.showSensitive }
             // The visit before this one, read once per post: a reload keeps it, though the load below writes this one.
             if (visitOf != id) {
                 previousVisit = visits.lastVisit(id)
@@ -134,7 +137,10 @@ class PostDetailViewModel(
                 val conversation = outcome.value
                 // FeedRepository.loadConversation empties a sensitive post's conversation: the copy the phone showed
                 // first (one stored before the mark was read) goes too, and nothing of it is kept for this session.
-                if (conversation.sensitive) {
+                // With Settings' Sensitive communities on, the page opens unless the repository emptied it (a switch
+                // between the two reads), as Infinity's post page warns only while its setting is off:
+                // https://github.com/Docile-Alligator/Infinity-For-Reddit/blob/master/app/src/main/java/ml/docilealligator/infinityforreddit/fragments/ViewPostDetailFragment.java#L1770-L1774
+                if (conversation.sensitive && (conversation.main == null || !settings.current.showSensitive)) {
                     _state.value = PostDetailUiState(lookingUp = false, thread = ThreadState.Ready(conversation), sensitive = true)
                     return
                 }

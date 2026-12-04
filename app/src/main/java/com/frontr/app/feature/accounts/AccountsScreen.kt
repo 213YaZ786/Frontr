@@ -155,8 +155,10 @@ fun AccountsScreen(
     val trimmed = if ('/' in query) candidate.orEmpty() else query.trim().removePrefix("@")
     val alreadyFollowed = candidate != null &&
         rows.any { it.handle.equals(candidate, ignoreCase = true) }
-    // A sub read before whose page data marked it sensitive is not offered (FeedCache keeps the mark).
-    val candidateSensitive by produceState(false, candidate) { value = candidate != null && viewModel.markedSensitive(candidate) }
+    // A sub read before whose page data marked it sensitive is not offered (FeedCache keeps the mark), unless Settings'
+    // Sensitive communities is on (point 88): asked again when it is switched.
+    val showSensitive by viewModel.showSensitive.collectAsState()
+    val candidateSensitive by produceState(false, candidate, showSensitive) { value = candidate != null && viewModel.markedSensitive(candidate) }
     val inFolder = if (folder == null) rows else rows.filter { it.folder == folder }
     val visible = if (trimmed.isEmpty()) {
         inFolder

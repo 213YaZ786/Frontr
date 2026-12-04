@@ -141,8 +141,10 @@ fun PostCard(
                 horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // A post Reddit marks (Settings' Sensitive communities on, point 88) wears its community's letter: the
+                // icon of a marked community is never fetched.
                 Avatar(
-                    post.avatarUrl,
+                    post.avatarUrl.takeUnless { post.sensitive },
                     post.authorName,
                     size = if (compact) 36.dp else 44.dp,
                     sharedKey = if (copy) null else post.id
@@ -192,10 +194,13 @@ fun PostCard(
             }
 
             // A spoiler keeps its title; its body, media and link card wait under ContentHider's pane until Show. Hidden,
-            // none of them is composed, so Coil and the player request nothing.
+            // none of them is composed, so Coil and the player request nothing. A post Reddit marks sensitive reaches a
+            // card only with Settings' Sensitive communities on (point 88), and waits the same way.
             ContentHider(
-                // One blur, "Spoiler", when there is something under the title to hide.
-                modui = if (post.spoiler && (body.isNotBlank() || post.media.isNotEmpty() || post.card != null)) ModerationUI(listOf("Spoiler")) else null,
+                // Bluesky's blurs, in order: "Sensitive", then "Spoiler", when there is something under the title to hide.
+                modui = if ((post.sensitive || post.spoiler) && (body.isNotBlank() || post.media.isNotEmpty() || post.card != null)) {
+                    ModerationUI(listOfNotNull("Sensitive".takeIf { post.sensitive }, "Spoiler".takeIf { post.spoiler }))
+                } else null,
                 override = override,
                 setOverride = { override = it },
                 testID = "spoiler_${post.id}",
@@ -293,8 +298,8 @@ fun PostCard(
 
 // Ported from https://github.com/bluesky-social/social-app/blob/main/src/components/moderation/ContentHider.tsx#ContentHider
 // ContentHider draws its children as they are when modui has no blur, else ContentHiderActive: a Button naming the
-// blur with Show, the children only once overridden, faded in (Animated.View entering FadeIn). Frontr's one blur is
-// Reddit's spoiler mark. The override is the caller's (PostCard and PostBody keep it per post id with rememberSaveable,
+// blur with Show, the children only once overridden, faded in (Animated.View entering FadeIn). Frontr's blurs are
+// Reddit's marks: sensitive (Settings' Sensitive communities on) and spoiler, the first named. The override is the caller's (PostCard and PostBody keep it per post id with rememberSaveable,
 // so the long press's copy of a card shows what the card shows), and the children of an active hider are composed only
 // once overridden, so nothing of them is requested before.
 // The pane is drawn as https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/component/EmptyZone.kt#EmptyZone
@@ -306,8 +311,8 @@ fun PostCard(
 // ADULT_CONTENT_LABELS and the label definitions behind labelName (one blur, named by modui), ModerationDetailsDialog,
 // its control and the "Learn more" Button (no labeler to explain), gtMobile's wider padding (the card sets the width),
 // the Hide toggle once shown (the pane gives way to the content). noOverride is kept and never set: what Reddit marks
-// NSFW never reaches a card (FeedRepository.leaveOutSensitive).
-/** What a hider is told, as Bluesky's ModerationUI: the names of its blurs (Reddit's "Spoiler"), and noOverride. */
+// NSFW reaches a card only when the reader turned Sensitive communities on, and then Show opens it.
+/** What a hider is told, as Bluesky's ModerationUI: the names of its blurs ("Sensitive", "Spoiler"), and noOverride. */
 internal class ModerationUI(val blurs: List<String>, val noOverride: Boolean = false)
 
 @Composable

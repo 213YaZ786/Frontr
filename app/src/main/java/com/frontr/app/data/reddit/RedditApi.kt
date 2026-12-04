@@ -43,7 +43,14 @@ class RedditApi(
     private val throttle: HostThrottle,
     private val log: RequestLog,
     private val browser: PageBrowser,
-    private val cookies: WebCookieJar
+    private val cookies: WebCookieJar,
+    /**
+     * Settings' "Sensitive communities" (point 88): on, a marked community's page without a post is a page Frontr
+     * could not read, as any other's; off, it is read as marked (FeedRepository then shows nothing of it). Infinity's
+     * allowNSFW, taken from the setting where a listing is read:
+     * https://github.com/Docile-Alligator/Infinity-For-Reddit/blob/master/app/src/main/java/ml/docilealligator/infinityforreddit/fragments/PostFragment.java#L1214-L1219
+     */
+    private val showSensitive: () -> Boolean = { false }
 ) {
 
     private val checks = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -82,8 +89,9 @@ class RedditApi(
                 // A user with nothing yet has a page with its header and no item: that is an empty page, not an unreadable one.
                 val emptyUser = RedditLink.userOfKey(sub) != null && RedditParser.profileName(page) != null
                 // A community its page data marks sensitive is read as such even with no post in the page (a gate in
-                // their place): FeedRepository then shows nothing of it, rather than a failure to read it.
-                if (next == null && feed.posts.isEmpty() && !emptyUser && !feed.sensitive) {
+                // their place): FeedRepository then shows nothing of it, rather than a failure to read it. With Settings'
+                // Sensitive communities on, its posts are what the reader asked for: none read is a failure, as for any sub.
+                if (next == null && feed.posts.isEmpty() && !emptyUser && (!feed.sensitive || showSensitive())) {
                     // What the page was, so a log sent in shows it: a sub page
                     // that changed shape, a check page, a notice.
                     log.record(kind, url, "no posts read", httpStatus = 200, bodyBytes = page.length, detail = RedditParser.describe(page))

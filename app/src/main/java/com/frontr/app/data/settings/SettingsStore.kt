@@ -116,7 +116,17 @@ data class Settings(
      */
     val storedPostsSwept: Boolean = false,
     /** Search's recent searches, the newest first, at most ten; on the phone only (point 82). */
-    val recentSearches: List<String> = emptyList()
+    val recentSearches: List<String> = emptyList(),
+    /**
+     * Settings > Reading's "Sensitive communities" (point 88): what Reddit marks NSFW, a community or a post, comes in
+     * and is stored, each marked post under a pane with Show. Off by default, and off on an install that predates it
+     * (a missing key reads this default), as Infinity reads its enableNsfw with `false` as the default:
+     * https://github.com/Docile-Alligator/Infinity-For-Reddit/blob/master/app/src/main/java/ml/docilealligator/infinityforreddit/settings/NsfwAndSpoilerFragment.java#onCreateView
+     * not ported: blurNsfw and doNotBlurNsfwInNsfwSubreddits (a marked post is always covered: one switch), blurSpoiler
+     * (spoilers are always covered), disableNsfwForever (no lock), the per-account keys (no accounts), EventBus (the
+     * store's flow), onApplyWindowInsets, applyCustomTheme, onAttach (a fragment's)
+     */
+    val showSensitive: Boolean = false
 )
 
 /**

@@ -12,6 +12,7 @@ import com.frontr.app.data.accounts.AccountStore
 import com.frontr.app.data.cache.FeedCache
 import com.frontr.app.data.read.ReadMarks
 import com.frontr.app.data.repository.FeedRepository
+import com.frontr.app.data.settings.SettingsStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,7 +33,9 @@ class FeedViewModel(
     private val repository: FeedRepository,
     private val accounts: AccountStore,
     private val cache: FeedCache,
-    private val readMarks: ReadMarks
+    private val readMarks: ReadMarks,
+    /** Settings' Sensitive communities (point 88): on, a community Reddit marks can be followed. */
+    private val settings: SettingsStore
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(FeedUiState())
@@ -50,8 +53,9 @@ class FeedViewModel(
         if (handle.isBlank()) return
         if (accounts.accounts.value.any { it.handle.equals(handle, ignoreCase = true) }) {
             accounts.remove(handle)
-        } else if (_state.value.feed?.sensitive == true) {
-            // A community marked sensitive is never followed (FeedRepository shows nothing of it): only unfollowed.
+        } else if (_state.value.feed?.sensitive == true && !settings.current.showSensitive) {
+            // A community marked sensitive is never followed (FeedRepository shows nothing of it): only unfollowed,
+            // unless Settings' Sensitive communities is on.
             return
         } else if (accounts.add(handle)) {
             _state.value.feed?.displayName

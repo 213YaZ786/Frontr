@@ -16,7 +16,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -50,8 +52,11 @@ class AccountsViewModel(
 
     private val summaries = MutableStateFlow<Map<String, Summary>>(emptyMap())
 
-    /** Sorted by name, because this list is for finding an account, not for reading. */
-    val rows: StateFlow<List<AccountRow>> = combine(store.accounts, summaries) { accounts, known ->
+    /**
+     * Sorted by name, because this list is for finding an account, not for reading. A row says "Marked sensitive"
+     * only while Settings' Sensitive communities is off (point 88).
+     */
+    val rows: StateFlow<List<AccountRow>> = combine(store.accounts, summaries, settings.settings) { accounts, known, now ->
         accounts.map { account ->
             val summary = known[account.handle.lowercase()]
             AccountRow(
@@ -62,15 +67,21 @@ class AccountsViewModel(
                 folder = account.folder,
                 sort = account.sort,
                 country = account.country,
-                sensitive = summary?.sensitive == true
+                sensitive = summary?.sensitive == true && !now.showSensitive
             )
         }.sortedBy { (it.name ?: it.handle).lowercase() }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Settings' Sensitive communities, so the search asks again whether a sub it names is offered. */
+    val showSensitive: StateFlow<Boolean> = settings.settings.map { it.showSensitive }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, settings.current.showSensitive)
 
     init {
         store.accounts.onEach { refresh() }.launchIn(viewModelScope)
         // A sub fetched again, after a new order for instance, shows its newest post.
         cache.written.onEach { refresh() }.launchIn(viewModelScope)
+        // Sensitive communities switched: a marked sub's stored posts are read again, or left out again.
+        showSensitive.drop(1).onEach { refresh() }.launchIn(viewModelScope)
     }
 
     /** Re-reads avatars and last post dates. Cheap: local files only, no network. */
@@ -92,14 +103,18 @@ class AccountsViewModel(
 
     // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/data/repository/FeedRepository.kt#spelling
     // (what a sub's stored feed learned, read from the cache by its handle: there its spelling, here its mark).
+    // With Settings' Sensitive communities on (point 88) no sub is held back, as Infinity's subreddit search asks for
+    // NSFW ones only when its setting allows them:
+    // https://github.com/Docile-Alligator/Infinity-For-Reddit/blob/master/app/src/main/java/ml/docilealligator/infinityforreddit/fragments/SubredditListingFragment.java#L134
     /** Whether a sub not followed was read before and its page data marked it sensitive: the search does not offer it. */
-    suspend fun markedSensitive(handle: String): Boolean = cache.read(handle)?.sensitive == true
+    suspend fun markedSensitive(handle: String): Boolean =
+        !settings.current.showSensitive && cache.read(handle)?.sensitive == true
 
     fun isFollowed(handle: String): Boolean =
         store.accounts.value.any { it.handle.equals(handle, ignoreCase = true) }
 
     fun follow(handle: String, sort: FeedSort, country: String?) {
-        // A community known as sensitive is never followed, even by a stray call.
+        // A community known as sensitive is never followed, even by a stray call, while Sensitive communities is off.
         viewModelScope.launch { if (!markedSensitive(handle)) store.add(handle, sort, country) }
     }
 

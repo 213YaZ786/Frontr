@@ -3,6 +3,9 @@ package com.frontr.app.feature.media
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.frontr.app.core.media.OfflineMedia
+import com.frontr.app.data.cache.FeedCache
+import com.frontr.app.data.marks.PostMarks
+import com.frontr.app.data.settings.SettingsStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,7 +38,14 @@ data class SavedMediaUiState(
  * here rather than in [OfflineMedia] so the store stays a folder and this
  * stays a screen.
  */
-class SavedMediaViewModel(private val offline: OfflineMedia) : ViewModel() {
+class SavedMediaViewModel(
+    private val offline: OfflineMedia,
+    // Settings' Sensitive communities (point 88): while it is off, the files of a post Reddit marks, saved while it was
+    // on, are not listed. They stay on disk and show again if it comes back on, until a read leaves the post out.
+    private val cache: FeedCache,
+    private val postMarks: PostMarks,
+    private val settings: SettingsStore
+) : ViewModel() {
 
     private val _state = MutableStateFlow(SavedMediaUiState())
     val state: StateFlow<SavedMediaUiState> = _state.asStateFlow()
@@ -60,7 +70,15 @@ class SavedMediaViewModel(private val offline: OfflineMedia) : ViewModel() {
 
     private fun reload() {
         viewModelScope.launch {
-            val entries = offline.entries()
+            val all = offline.entries()
+            // The marks known: a stored post's own, a liked or archived copy's, and a community's (its file keeps it).
+            val entries = if (settings.current.showSensitive) all else {
+                val marks = postMarks.marks.value
+                val hidden = cache.sensitivePostIds() +
+                    (marks.liked + marks.archived).filter { it.sensitive }.map { it.id }
+                val markedCommunities = all.map { it.handle }.distinct().filter { cache.read(it)?.sensitive == true }.toSet()
+                all.filterNot { it.postId in hidden || it.handle in markedCommunities }
+            }
             val groups = entries
                 .groupBy { it.handle }
                 .map { (handle, ofAccount) ->

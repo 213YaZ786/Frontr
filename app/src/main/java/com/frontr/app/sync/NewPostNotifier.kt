@@ -143,8 +143,13 @@ class NewPostNotifier(private val context: Context) {
         }
     }
 
-    private fun textOf(post: Post): String =
-        post.text.ifBlank { if (post.media.isNotEmpty()) "Posted media" else "New post" }
+    // What a card covers stays covered in the shade, which has no Show: a post Reddit marks sensitive (it reaches the
+    // cache only with Settings' Sensitive communities on, point 88) gives one plain line, a spoiler its title alone.
+    private fun textOf(post: Post): String = when {
+        post.sensitive -> "Sensitive post"
+        post.spoiler -> post.text.substringBefore("\n\n").trim().ifBlank { "Spoiler" }
+        else -> post.text.ifBlank { if (post.media.isNotEmpty()) "Posted media" else "New post" }
+    }
 
     private fun ensureChannel() {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return

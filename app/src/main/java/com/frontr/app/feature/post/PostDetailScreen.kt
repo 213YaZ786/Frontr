@@ -1106,7 +1106,8 @@ private fun PostBody(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Avatar(url = post.avatarUrl, name = post.authorName, size = 48.dp, sharedKey = post.id)
+                // A marked post wears its community's letter, as on its card (point 88).
+                Avatar(url = post.avatarUrl.takeUnless { post.sensitive }, name = post.authorName, size = 48.dp, sharedKey = post.id)
                 Column {
                     // A name from the network takes its own direction (point 85, as PostCard's NameRow, TextDirection.kt#Content).
                     Text(
@@ -1183,9 +1184,12 @@ private fun PostBody(
         // A spoiler keeps its title; its body, media and link card wait under PostCard's ContentHider until Show, kept
         // for as long as the page lives (rememberSaveable by the post's id). Hidden, nothing of them is requested.
         // https://github.com/bluesky-social/social-app/blob/main/src/components/moderation/ContentHider.tsx#ContentHider
+        // A post Reddit marks sensitive (Settings' Sensitive communities on, point 88) waits under the same pane.
         var override by rememberSaveable(post.id) { mutableStateOf(false) }
         ContentHider(
-            modui = if (post.spoiler && (body.isNotBlank() || post.media.isNotEmpty() || post.card != null)) ModerationUI(listOf("Spoiler")) else null,
+            modui = if ((post.sensitive || post.spoiler) && (body.isNotBlank() || post.media.isNotEmpty() || post.card != null)) {
+                ModerationUI(listOfNotNull("Sensitive".takeIf { post.sensitive }, "Spoiler".takeIf { post.spoiler }))
+            } else null,
             override = override,
             setOverride = { override = it },
             testID = "spoiler_${post.id}",

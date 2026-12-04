@@ -113,6 +113,40 @@ class SettingsScreenshotTest : ScreenshotBase() {
         }
     }
 
+    // Reading with "Sensitive communities" off, a first run's, then on (point 88), each in the variants above: phone and
+    // tablet by day and by night, then 200 % and a 360 dp phone. Written to the store as withBackgroundSync writes,
+    // and put back after.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/SettingsScreenshotTest.kt#SettingsScreenshotTest
+    @Test
+    fun reading() = screen("settings_reading", open = "Reading")
+
+    @Test
+    fun readingEdge() = captureEdge("settings_reading", interact = { compose.tap("Reading") }) {
+        SettingsScreen(onOpenDebugLog = {}, onOpenWelcome = {}, onOpenSavedMedia = {})
+    }
+
+    @Test
+    fun readingSensitive() = withSensitive {
+        screen("settings_reading_sensitive", open = "Reading")
+    }
+
+    @Test
+    fun readingSensitiveEdge() = withSensitive {
+        captureEdge("settings_reading_sensitive", interact = { compose.tap("Reading") }) {
+            SettingsScreen(onOpenDebugLog = {}, onOpenWelcome = {}, onOpenSavedMedia = {})
+        }
+    }
+
+    private fun withSensitive(block: () -> Unit) {
+        val store = GlobalContext.get().get<SettingsStore>()
+        store.update { it.copy(showSensitive = true) }
+        try {
+            block()
+        } finally {
+            store.update { it.copy(showSensitive = false) }
+        }
+    }
+
     private fun withBackgroundSync(block: () -> Unit) {
         val store = GlobalContext.get().get<SettingsStore>()
         store.update { it.copy(backgroundSync = true) }

@@ -139,22 +139,27 @@ fun TimelineScreen(
     val postMarks: PostMarks = koinInject()
     val marked by postMarks.marks.collectAsState()
     var special by rememberSaveable { mutableStateOf<String?>(null) }
+    val settingsStore: SettingsStore = koinInject()
+    val settings by settingsStore.settings.collectAsState()
+    // A copy liked or archived while Settings' Sensitive communities was on (point 88) is hidden once it is off, not
+    // deleted: it shows again if the setting comes back on, until a read leaves its post out (forgetLeftOut).
+    val showSensitive = settings.showSensitive
     // Liked and Archived are local views: they never take Home's errors, loading or paging (requests.md point 42).
-    val unfiltered = remember(loaded, marked, special) {
+    val unfiltered = remember(loaded, marked, special, showSensitive) {
         when (special) {
             LIKED -> loaded.copy(
-                posts = marked.liked.sortedByDescending { it.publishedAtMillis }, folder = LIKED, canLoadMore = false,
+                posts = marked.liked.filter { isPostAllowed(it, showSensitive) }.sortedByDescending { it.publishedAtMillis },
+                folder = LIKED, canLoadMore = false,
                 errors = emptyMap(), loading = false, loadingMore = false, pagingFailed = false
             )
             ARCHIVED -> loaded.copy(
-                posts = marked.archived.sortedByDescending { it.publishedAtMillis }, folder = ARCHIVED, canLoadMore = false,
+                posts = marked.archived.filter { isPostAllowed(it, showSensitive) }.sortedByDescending { it.publishedAtMillis },
+                folder = ARCHIVED, canLoadMore = false,
                 errors = emptyMap(), loading = false, loadingMore = false, pagingFailed = false
             )
             else -> if (marked.archived.isEmpty()) loaded else loaded.copy(posts = loaded.posts.filterNot { marked.isArchived(it.id) })
         }
     }
-    val settingsStore: SettingsStore = koinInject()
-    val settings by settingsStore.settings.collectAsState()
     val mutedWords by koinInject<MutedWordStore>().items.collectAsState()
     var revealed by remember { mutableStateOf(setOf<String>()) }
     // A post is read once it has gone past the top of the screen (MarkSeenPassed below).
@@ -676,3 +681,10 @@ private fun EmptyState(
 
 private const val LIKED = "Liked"
 private const val ARCHIVED = "Archived"
+
+// Liked and Archived, local views as Infinity's read history is, pass their copies through its filter's NSFW line, with
+// allowNSFW the reader's setting (Settings' Sensitive communities, point 88):
+// https://github.com/Docile-Alligator/Infinity-For-Reddit/blob/master/app/src/main/java/ml/docilealligator/infinityforreddit/postfilter/PostFilter.java#L136-L142
+// not ported: the vote, comment, type, flair and keyword lines of isPostAllowed (Frontr has no post filter)
+/** Whether a copy of [post] may show: not when Reddit marks it sensitive and [allowNSFW] is off. Nothing is deleted. */
+internal fun isPostAllowed(post: Post, allowNSFW: Boolean): Boolean = !(post.sensitive && !allowNSFW)

@@ -28,8 +28,10 @@ data class Post(
     val card: LinkCard? = null,
     val stats: PostStats? = null,
     /**
-     * Reddit marks the post NSFW (the bare `nsfw` attribute of its element, or a community marked so): Frontr never
-     * shows it (FeedRepository leaves it out). False by default, so a post stored before the mark was read still decodes.
+     * Reddit marks the post NSFW (the bare `nsfw` attribute of its element, or a community marked so). With Settings'
+     * Sensitive communities off (the default) Frontr never shows it (FeedRepository leaves it out); on, it comes in and
+     * is stored, its body, media and card under PostCard's pane until Show, its community's letter for an avatar.
+     * False by default, so a post stored before the mark was read still decodes.
      */
     val sensitive: Boolean = false,
     /** Reddit marks the post a spoiler: its title shows, its body, media and card wait for a tap (PostCard's ContentHider). */
@@ -153,7 +155,10 @@ data class Feed(
     /** For example "Joined March 2023". */
     val joined: String? = null,
     val stats: ProfileStats? = null,
-    /** The community's page data says isNsfw: Frontr shows none of it and it cannot be followed. */
+    /**
+     * The community's page data says isNsfw. With Settings' Sensitive communities off Frontr shows none of it and it
+     * cannot be followed; on, it is read and followed as any other, without its icon or banner (FeedCache).
+     */
     val sensitive: Boolean = false,
     /**
      * Ids of posts this read found marked sensitive and left out (FeedRepository): FeedCache.append drops a copy
@@ -187,7 +192,10 @@ data class Conversation(
     val continuation: List<Post>,
     val comments: List<CommentLine>,
     val host: String,
-    /** The post or its community is marked NSFW: FeedRepository empties the conversation and the page says so alone. */
+    /**
+     * The post or its community is marked NSFW. With Settings' Sensitive communities off FeedRepository empties the
+     * conversation and the page says so alone; on, the conversation comes as read, its post covered until Show.
+     */
     val sensitive: Boolean = false
 )
 

@@ -31,7 +31,15 @@ class FeedCache(
     context: Context,
     private val log: RequestLog,
     /** Days to keep saved posts, 0 for no limit. Read at each write. */
-    private val retentionDays: () -> Int = { 0 }
+    private val retentionDays: () -> Int = { 0 },
+    /**
+     * Settings' "Sensitive communities" (point 88), read at each read and write as [retentionDays] is: on, what Reddit
+     * marks is kept (PostCard covers it); off, canonical() drops it, so the next read after turning it off is today's.
+     * Infinity's allowNSFW, taken from the setting at each change and read by its filter on every post:
+     * https://github.com/Docile-Alligator/Infinity-For-Reddit/blob/master/app/src/main/java/ml/docilealligator/infinityforreddit/fragments/PostFragment.java#L1214-L1219
+     * https://github.com/Docile-Alligator/Infinity-For-Reddit/blob/master/app/src/main/java/ml/docilealligator/infinityforreddit/postfilter/PostFilter.java#L140-L142
+     */
+    private val showSensitive: () -> Boolean = { false }
 ) {
 
     private val directory = File(context.filesDir, "feeds").apply { mkdirs() }
@@ -89,8 +97,9 @@ class FeedCache(
 
     /** The stored feed plus the posts of this session the disk does not keep. */
     private fun withScrolledBack(feed: Feed): Feed {
-        // A community marked sensitive shows nothing, not even what this session scrolled through before the mark.
-        if (feed.sensitive) return feed
+        // A community marked sensitive shows nothing, not even what this session scrolled through before the mark,
+        // unless Settings' Sensitive communities is on.
+        if (feed.sensitive && !showSensitive()) return feed
         val extra = scrolledBack[feed.handle.lowercase()].orEmpty()
         if (extra.isEmpty()) return feed
         val known = feed.posts.mapTo(HashSet()) { it.id }
@@ -280,14 +289,24 @@ class FeedCache(
      * Drops duplicate posts, which would break LazyColumn's key contract, and what is marked sensitive, which Frontr
      * never shows (FeedRepository.leaveOutSensitive leaves it out where it enters; this is the store's own guard,
      * on every read and every write): a post marked so, and every post, picture and page of a community marked so.
+     * With Settings' Sensitive communities on, only the duplicates go.
      */
     private fun canonical(feed: Feed): Feed {
-        if (feed.sensitive) {
+        val shown = showSensitive()
+        if (feed.sensitive && !shown) {
             val bare = feed.copy(posts = emptyList(), nextCursor = null, avatarUrl = null, bannerUrl = null, bio = null, stats = null)
             return if (bare == feed) feed else bare
         }
-        val posts = feed.posts.distinctBy { it.id }.filterNot { it.sensitive }
-        return if (posts == feed.posts) feed else feed.copy(posts = posts)
+        val posts = feed.posts.distinctBy { it.id }.filterNot { it.sensitive && !shown }
+        // With the setting on, a marked community's icon and banner are still never kept: its letter, no banner, in
+        // its header, its rows and its home screen shortcut (its posts' cards draw the letter, PostCard's Avatar).
+        val pictured = feed.sensitive && (feed.avatarUrl != null || feed.bannerUrl != null)
+        if (posts == feed.posts && !pictured) return feed
+        return feed.copy(
+            posts = posts,
+            avatarUrl = feed.avatarUrl.takeUnless { feed.sensitive },
+            bannerUrl = feed.bannerUrl.takeUnless { feed.sensitive }
+        )
     }
 
     /**
@@ -335,6 +354,18 @@ class FeedCache(
     suspend fun storedPostIds(): Set<String> = withContext(Dispatchers.IO) {
         feedFiles().flatMapTo(HashSet()) { file ->
             runCatching { json.decodeFromString<Feed>(file.readText()).posts.map { it.id } }
+                .getOrDefault(emptyList())
+        }
+    }
+
+    // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/data/cache/FeedCache.kt#storedPostIds
+    // (the same walk of the files as they are on disk, the posts kept by their mark), for Saved media (point 88): a post
+    // Reddit marks, stored while Settings' Sensitive communities was on, is known as marked until its file is written again.
+    // not ported: storedPostIds (kept as it is, above)
+    /** The ids of the stored posts Reddit marks sensitive, as the files hold them (canonical() not applied). */
+    suspend fun sensitivePostIds(): Set<String> = withContext(Dispatchers.IO) {
+        feedFiles().flatMapTo(HashSet()) { file ->
+            runCatching { json.decodeFromString<Feed>(file.readText()).posts.filter { it.sensitive }.map { it.id } }
                 .getOrDefault(emptyList())
         }
     }

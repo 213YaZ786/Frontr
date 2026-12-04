@@ -194,8 +194,9 @@ fun FeedScreen(
     }
 
     // A community its page data marks sensitive: its page says so and nothing else, no header, no post, no Follow.
-    // Already followed, its one action is Unfollow, else the reader could never drop it.
-    if (feed?.sensitive == true) {
+    // Already followed, its one action is Unfollow, else the reader could never drop it. With Settings' Sensitive
+    // communities on (point 88) its page is drawn as any other, each marked post under its pane.
+    if (feed?.sensitive == true && !settings.showSensitive) {
         SensitiveCommunity(isFollowing = isFollowing, onAction = { confirmUnfollow = true }, modifier = Modifier.fillMaxSize())
         return
     }

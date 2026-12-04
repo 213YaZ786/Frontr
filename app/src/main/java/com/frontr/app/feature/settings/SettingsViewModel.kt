@@ -154,6 +154,12 @@ class SettingsViewModel(
     // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/settings/SettingsViewModel.kt#setShowCounts
     fun setKeepPlace(enabled: Boolean) = store.update { it.copy(keepPlace = enabled) }
 
+    // Settings > Reading's "Sensitive communities" (point 88): Infinity's enableNsfw switch, whose change is written
+    // to its preferences at once and posted to the screens (ChangeNSFWEvent); here the store's flow carries it.
+    // https://github.com/Docile-Alligator/Infinity-For-Reddit/blob/master/app/src/main/java/ml/docilealligator/infinityforreddit/settings/NsfwAndSpoilerFragment.java#onCreateView
+    // not ported: onCreateView (the tile is SettingsScreen's), onApplyWindowInsets, applyCustomTheme, onAttach (a fragment's)
+    fun setShowSensitive(enabled: Boolean) = store.update { it.copy(showSensitive = enabled) }
+
     fun setTextScale(scale: Float) = store.update { it.copy(textScale = scale) }
 
     fun setCompactPosts(enabled: Boolean) = store.update { it.copy(compactPosts = enabled) }

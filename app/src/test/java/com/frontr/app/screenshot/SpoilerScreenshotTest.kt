@@ -39,6 +39,10 @@ import com.frontr.app.feature.post.PostPage
 import com.frontr.app.feature.post.SensitivePost
 import com.frontr.app.feature.post.ThreadState
 import com.frontr.app.ui.component.PostCard
+import com.frontr.app.ui.component.rememberInlineTarget
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -245,5 +249,91 @@ class SpoilerScreenshotTest : ScreenshotBase() {
         compose.onNodeWithContentDescription("Save to Downloads").assertIsDisplayed()
         // The other spoiler stays covered.
         assertEquals(1, compose.onAllNodes(hasContentDescription("Spoiler, hidden")).fetchSemanticsNodes().size)
+    }
+
+    // Point 88: with Settings' Sensitive communities on, a post Reddit marks reaches a card and waits under the same pane,
+    // named "Sensitive", its community's letter for an avatar (its icon never fetched). Neutral words only; a plain post
+    // under it. Drawn as this file's spoiler cards, the pane's Show as showOnTheRealCard taps it
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/SpoilerScreenshotTest.kt#SpoilerScreenshotTest
+    private val sensitive = Post(
+        id = "t3_ns0001",
+        authorHandle = "examples",
+        authorName = "r/Examples",
+        relatedHandle = "someone",
+        text = "A post its community marks sensitive\n\nIts words and its picture wait under the pane until Show.",
+        publishedAtMillis = FIXED_NOW - 2 * 60 * 60 * 1000L,
+        permalink = "https://www.reddit.com/r/Examples/comments/ns0001/a_post/",
+        avatarUrl = "https://styles.redditmedia.com/t5_1/styles/communityIcon_x.png",
+        media = listOf(MediaItem("https://preview.redd.it/example2.jpg", "https://i.redd.it/example2.jpg", MediaType.PHOTO)),
+        stats = PostStats(replies = 12, likes = 90),
+        sensitive = true
+    )
+
+    @Composable
+    private fun SensitiveCards() {
+        Column(Modifier.fillMaxSize().systemBarsPadding()) {
+            Spacer(Modifier.height(8.dp))
+            PostCard(post = sensitive, onClick = {}, onOpenLink = {}, onDownload = {})
+            PostCard(post = plain, onClick = {}, onOpenLink = {}, onDownload = {})
+        }
+    }
+
+    @Test
+    fun sensitiveCardClosed() = capture("sensitive_card_closed") { SensitiveCards() }
+
+    @Test
+    fun sensitiveCardClosedEdge() = captureEdge("sensitive_card_closed") { SensitiveCards() }
+
+    // Before Show neither the body nor the picture's save button is in the tree (nothing of the media is composed, so
+    // nothing is requested), the avatar is the community's letter, TalkBack reads the pane; after Show both are there.
+    @Test
+    fun showOnTheSensitiveCard() {
+        compose.activity.setContent {
+            FrontrTheme(darkTheme = false, dynamicColor = false) {
+                val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
+                CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+                    PostCard(post = sensitive, onClick = {}, onOpenLink = {}, onDownload = {})
+                }
+            }
+        }
+        compose.waitForIdle()
+        val body = "Its words and its picture wait under the pane"
+        assertEquals(0, compose.onAllNodes(hasText(body, substring = true)).fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodes(hasContentDescription("Save to Downloads")).fetchSemanticsNodes().size)
+        compose.onNodeWithText("A post its community marks sensitive").assertIsDisplayed()
+        compose.onNodeWithText("E").assertIsDisplayed()
+        assertEquals(1, compose.onAllNodes(hasContentDescription("Sensitive, hidden")).fetchSemanticsNodes().size)
+        compose.onAllNodes(hasContentDescription("Show sensitive"))[0].performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(body, substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Save to Downloads").assertIsDisplayed()
+        assertEquals(0, compose.onAllNodes(hasContentDescription("Sensitive, hidden")).fetchSemanticsNodes().size)
+    }
+
+    // rememberInlineTarget passes a marked post's video by, as a spoiler's: the first playable post on screen is the
+    // plain one under it, and a list of the marked one alone plays nothing.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/component/InlinePlayback.kt#rememberInlineTarget
+    @Test
+    fun inlinePlaybackSkipsAMarkedPost() {
+        val video = listOf(MediaItem("https://preview.redd.it/example3.jpg", "https://v.redd.it/example/DASH_720.mp4", MediaType.VIDEO))
+        val markedVideo = sensitive.copy(id = "t3_ns0002", media = video)
+        val plainVideo = plain.copy(id = "t3_pv0001", media = video)
+        val targets = mutableMapOf<Int, String?>()
+        compose.activity.setContent {
+            FrontrTheme(darkTheme = false, dynamicColor = false) {
+                Column {
+                    listOf(listOf(markedVideo, plainVideo), listOf(markedVideo)).forEachIndexed { at, posts ->
+                        val listState = rememberLazyListState()
+                        targets[at] = rememberInlineTarget(listState = listState, posts = posts, keyOf = { it.id }, paused = false)
+                        LazyColumn(state = listState, modifier = Modifier.height(400.dp)) {
+                            items(posts, key = { it.id }) { Spacer(Modifier.fillMaxWidth().height(150.dp)) }
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        assertEquals(plainVideo.id, targets[0])
+        assertEquals(null, targets[1])
     }
 }
