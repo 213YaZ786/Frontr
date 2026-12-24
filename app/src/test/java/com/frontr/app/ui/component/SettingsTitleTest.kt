@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -20,9 +18,9 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.frontr.app.ui.glass.LocalGlass
-import com.frontr.app.ui.glass.rememberGlassLook
-import com.frontr.app.ui.theme.FrontrTheme
+import com.frontr.app.FrontrSurface
+import com.frontr.app.data.settings.Settings
+import com.frontr.app.data.settings.ThemeMode
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -47,15 +45,12 @@ class SettingsTitleTest {
     fun `a fling down and up leaves the title where it was`() {
         compose.setContent {
             CompositionLocalProvider(LocalInspectionMode provides true) {
-                FrontrTheme(darkTheme = false, dynamicColor = false) {
-                    val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
-                    CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-                        val scroll = rememberScrollState()
-                        FloatingFrame(bottom = 0.dp, scroll = scroll, softEdge = true, top = { FloatingTop("Settings") }) { padding ->
-                            Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
-                                SettingsHeaderSpacer(padding)
-                                Spacer(Modifier.height(4000.dp))
-                            }
+                FrontrSurface(Settings(themeMode = ThemeMode.LIGHT), dynamicColor = false) {
+                    val scroll = rememberScrollState()
+                    FloatingFrame(bottom = 0.dp, scroll = scroll, softEdge = true, top = { FloatingTop("Settings") }) { padding ->
+                        Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+                            SettingsHeaderSpacer(padding)
+                            Spacer(Modifier.height(4000.dp))
                         }
                     }
                 }

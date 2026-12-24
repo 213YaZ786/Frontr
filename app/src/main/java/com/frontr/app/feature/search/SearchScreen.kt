@@ -177,6 +177,7 @@ internal fun SearchContent(
                 value = typed,
                 onValueChange = onQueryChange,
                 placeholder = placeholder,
+                onCard = false,
                 trailingIcon = {
                     // Clear fades and widens in once something is typed.
                     AnimatedVisibility(

@@ -1523,6 +1523,7 @@ private fun FindOverlay(find: FindState, modifier: Modifier = Modifier) {
                 value = typed,
                 onValueChange = find::type,
                 placeholder = "Find in comments",
+                onCard = false,
                 trailingIcon = if (typed.isBlank()) null else {
                     {
                         Text(

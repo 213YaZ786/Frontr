@@ -155,6 +155,7 @@ class SearchPageDraftScreenshotTest : ScreenshotBase() {
                     value = typed,
                     onValueChange = {},
                     placeholder = "Search 1,204 saved posts",
+                    onCard = false,
                     trailingIcon = {
                         if (typed.isNotEmpty()) {
                             // A tap target of 48 dp in the field's glass, without a Material icon button.

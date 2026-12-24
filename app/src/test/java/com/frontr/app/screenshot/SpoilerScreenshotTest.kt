@@ -9,13 +9,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.activity.compose.setContent
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
-import com.frontr.app.ui.glass.LocalGlass
-import com.frontr.app.ui.glass.rememberGlassLook
+import com.frontr.app.FrontrSurface
+import com.frontr.app.data.settings.Settings
+import com.frontr.app.data.settings.ThemeMode
 import com.frontr.app.ui.theme.FrontrTheme
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -230,11 +228,8 @@ class SpoilerScreenshotTest : ScreenshotBase() {
     @Test
     fun showOnTheRealCard() {
         compose.activity.setContent {
-            FrontrTheme(darkTheme = false, dynamicColor = false) {
-                val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
-                CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-                    Cards()
-                }
+            FrontrSurface(Settings(themeMode = ThemeMode.LIGHT), dynamicColor = false) {
+                Cards()
             }
         }
         compose.waitForIdle()
@@ -289,11 +284,8 @@ class SpoilerScreenshotTest : ScreenshotBase() {
     @Test
     fun showOnTheSensitiveCard() {
         compose.activity.setContent {
-            FrontrTheme(darkTheme = false, dynamicColor = false) {
-                val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
-                CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-                    PostCard(post = sensitive, onClick = {}, onOpenLink = {}, onDownload = {})
-                }
+            FrontrSurface(Settings(themeMode = ThemeMode.LIGHT), dynamicColor = false) {
+                PostCard(post = sensitive, onClick = {}, onOpenLink = {}, onDownload = {})
             }
         }
         compose.waitForIdle()

@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,9 +59,10 @@ import com.frontr.app.ui.component.StartRevealState
 import com.frontr.app.ui.component.startRevealHole
 import com.frontr.app.ui.glass.LocalGlass
 import com.frontr.app.ui.glass.glassGround
-import com.frontr.app.ui.glass.rememberGlassLook
+import com.frontr.app.FrontrSurface
+import com.frontr.app.data.settings.Settings
+import com.frontr.app.data.settings.ThemeMode
 import com.frontr.app.ui.icon.FrontrIcons
-import com.frontr.app.ui.theme.FrontrTheme
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -169,20 +169,15 @@ class StartRevealDraftScreenshotTest : ScreenshotBase() {
         compose.mainClock.autoAdvance = false
         compose.activity.setContent {
             CompositionLocalProvider(LocalInspectionMode provides true) {
-                FrontrTheme(darkTheme = night, dynamicColor = false) {
-                    val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
-                    CompositionLocalProvider(
-                        LocalGlass provides look,
-                        LocalContentColor provides MaterialTheme.colorScheme.onBackground
-                    ) {
-                        Box(
-                            Modifier
-                                .testTag("stage")
-                                .fillMaxSize()
-                                .clipToBounds()
-                                .glassGround(look, MaterialTheme.colorScheme.background)
-                        ) { Reveal(go.value) }
-                    }
+                // The app's own frame, as MainActivity and ScreenshotBase draw it.
+                FrontrSurface(Settings(themeMode = if (night) ThemeMode.DARK else ThemeMode.LIGHT), dynamicColor = false) {
+                    Box(
+                        Modifier
+                            .testTag("stage")
+                            .fillMaxSize()
+                            .clipToBounds()
+                            .glassGround(LocalGlass.current, MaterialTheme.colorScheme.background)
+                    ) { Reveal(go.value) }
                 }
             }
         }

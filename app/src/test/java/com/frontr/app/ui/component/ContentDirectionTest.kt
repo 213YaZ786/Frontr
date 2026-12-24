@@ -2,8 +2,6 @@ package com.frontr.app.ui.component
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Rect
@@ -28,9 +26,9 @@ import com.frontr.app.core.model.QuotedPost
 import com.frontr.app.di.appModule
 import com.frontr.app.feature.post.PostPage
 import com.frontr.app.feature.post.ThreadState
-import com.frontr.app.ui.glass.LocalGlass
-import com.frontr.app.ui.glass.rememberGlassLook
-import com.frontr.app.ui.theme.FrontrTheme
+import com.frontr.app.FrontrSurface
+import com.frontr.app.data.settings.Settings
+import com.frontr.app.data.settings.ThemeMode
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -142,13 +140,8 @@ class ContentDirectionTest {
     private fun show(direction: LayoutDirection = LayoutDirection.Ltr, content: @Composable () -> Unit) {
         compose.setContent {
             CompositionLocalProvider(LocalInspectionMode provides true) {
-                FrontrTheme(darkTheme = false, dynamicColor = false) {
-                    val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
-                    CompositionLocalProvider(
-                        LocalGlass provides look,
-                        LocalContentColor provides MaterialTheme.colorScheme.onBackground,
-                        LocalLayoutDirection provides direction
-                    ) {
+                FrontrSurface(Settings(themeMode = ThemeMode.LIGHT), dynamicColor = false) {
+                    CompositionLocalProvider(LocalLayoutDirection provides direction) {
                         content()
                     }
                 }

@@ -2,23 +2,17 @@ package com.frontr.app.screenshot
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import android.os.SystemClock
 import com.frontr.app.navigation.ReadableScroll
-import com.frontr.app.ui.glass.LocalGlass
-import com.frontr.app.ui.glass.glassGround
-import com.frontr.app.ui.glass.rememberGlassLook
-import com.frontr.app.ui.theme.FrontrTheme
+import com.frontr.app.FrontrSurface
+import com.frontr.app.data.settings.Settings
+import com.frontr.app.data.settings.ThemeMode
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -42,8 +36,8 @@ const val FIXED_NOW = 1_794_139_200_000L
  * which takes it from Now in Android's captureForDevice
  * (https://github.com/android/nowinandroid/blob/main/core/screenshot-testing/src/main/kotlin/com/google/samples/apps/nowinandroid/core/testing/util/ScreenshotHelper.kt):
  * the screen's size set through Robolectric's qualifiers, inspection mode on, one picture each; and written as SMS's
- * PersonPageScreenshotTest (this family's model). The frame around the screen is MainActivity's (the theme, glass
- * look and ground), which needs an activity's window bars, so it is rebuilt here without them.
+ * PersonPageScreenshotTest (this family's model). The frame around the screen is the app's own,
+ * FrontrSurface (the theme, glass look, text colour and ground).
  * The fixed clock, [capture]'s window picture and [captureEdge] are MTGA's
  * https://github.com/213YaZ786/MTGA/blob/main/app/src/test/java/com/mtga/app/screenshot/ScreenshotBase.kt#ScreenshotBase
  */
@@ -111,17 +105,14 @@ abstract class ScreenshotBase {
                 // picture gives each its own, so a tap in one does not decide the next.
                 val picture = pictures++
                 compose.activity.setContent {
+                    // The app's own frame, as MainActivity draws it: theme, quiet glass (none when [plain]), the page's
+                    // text colour and ground.
+                    val settings = Settings(themeMode = if (night) ThemeMode.DARK else ThemeMode.LIGHT, glass = !plain)
                     CompositionLocalProvider(LocalInspectionMode provides true) {
-                        FrontrTheme(darkTheme = night, dynamicColor = false) {
-                            // The app's own look, quiet glass, as MainActivity sets it; none when [plain].
-                            val look = rememberGlassLook(MaterialTheme.colorScheme, !plain, quiet = true)
-                            CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-                                key(picture) {
-                                    Box(Modifier.fillMaxSize().glassGround(look, MaterialTheme.colorScheme.background)) {
-                                        // As FrontrApp wraps every route: the readable column on a wide window.
-                                        ReadableScroll { body() }
-                                    }
-                                }
+                        FrontrSurface(settings, dynamicColor = false) {
+                            key(picture) {
+                                // As FrontrApp wraps every route: the readable column on a wide window.
+                                ReadableScroll { body() }
                             }
                         }
                     }
@@ -156,14 +147,9 @@ abstract class ScreenshotBase {
                 val picture = pictures++
                 compose.activity.setContent {
                     CompositionLocalProvider(LocalInspectionMode provides true) {
-                        FrontrTheme(darkTheme = false, dynamicColor = false) {
-                            val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
-                            CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-                                key(picture) {
-                                    Box(Modifier.fillMaxSize().glassGround(look, MaterialTheme.colorScheme.background)) {
-                                        ReadableScroll { body() }
-                                    }
-                                }
+                        FrontrSurface(Settings(themeMode = ThemeMode.LIGHT), dynamicColor = false) {
+                            key(picture) {
+                                ReadableScroll { body() }
                             }
                         }
                     }

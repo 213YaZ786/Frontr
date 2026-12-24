@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ShapeDefaults
 import androidx.compose.material3.Text
@@ -47,8 +46,9 @@ import com.frontr.app.ui.component.BoldButton
 import com.frontr.app.ui.component.LoadingMark
 import com.frontr.app.ui.glass.LocalGlass
 import com.frontr.app.ui.glass.glassGround
-import com.frontr.app.ui.glass.rememberGlassLook
-import com.frontr.app.ui.theme.FrontrTheme
+import com.frontr.app.FrontrSurface
+import com.frontr.app.data.settings.Settings
+import com.frontr.app.data.settings.ThemeMode
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -109,21 +109,16 @@ class AnimationFilmstripDraftScreenshotTest : ScreenshotBase() {
         compose.mainClock.autoAdvance = false
         compose.activity.setContent {
             CompositionLocalProvider(LocalInspectionMode provides true) {
-                FrontrTheme(darkTheme = night, dynamicColor = false) {
-                    val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
-                    CompositionLocalProvider(
-                        LocalGlass provides look,
-                        LocalContentColor provides MaterialTheme.colorScheme.onBackground
-                    ) {
-                        key(picture) {
-                            Box(
-                                Modifier
-                                    .testTag("stage")
-                                    .size(width.dp, height.dp)
-                                    .clipToBounds()
-                                    .glassGround(look, MaterialTheme.colorScheme.background)
-                            ) { content(go.value) }
-                        }
+                // The app's own frame, as MainActivity and ScreenshotBase draw it.
+                FrontrSurface(Settings(themeMode = if (night) ThemeMode.DARK else ThemeMode.LIGHT), dynamicColor = false) {
+                    key(picture) {
+                        Box(
+                            Modifier
+                                .testTag("stage")
+                                .size(width.dp, height.dp)
+                                .clipToBounds()
+                                .glassGround(LocalGlass.current, MaterialTheme.colorScheme.background)
+                        ) { content(go.value) }
                     }
                 }
             }

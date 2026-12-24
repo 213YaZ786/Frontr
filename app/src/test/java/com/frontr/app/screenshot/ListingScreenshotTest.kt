@@ -1,14 +1,9 @@
 package com.frontr.app.screenshot
 
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.Role
@@ -32,11 +27,7 @@ import com.frontr.app.data.settings.SettingsStore
 import com.frontr.app.data.settings.ThemeMode
 import com.frontr.app.di.appModule
 import com.frontr.app.navigation.FrontrApp
-import com.frontr.app.ui.glass.LocalGlass
-import com.frontr.app.ui.glass.glassGround
-import com.frontr.app.ui.glass.rememberGlassLook
-import com.frontr.app.ui.theme.DisplayPrefs
-import com.frontr.app.ui.theme.FrontrTheme
+import com.frontr.app.FrontrSurface
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoboVideoOptions
 import com.github.takahirom.roborazzi.RoboVideoRecorderScope
@@ -194,34 +185,15 @@ class ListingScreenshotTest : ScreenshotBase() {
         }
     }
 
-    // MainActivity's frame, as it sets its content: the theme from the settings, the quiet glass look, the page's
-    // ground, then FrontrApp. dynamicColor off so the pictures do not depend on the machine's palette; inspection mode on
-    // as captureForDevice sets it.
-    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/MainActivity.kt#onCreate
-    // not ported: enableEdgeToEdge and its bar styles (Robolectric draws no system bar), receive (no link intent)
+    // MainActivity's own frame, FrontrSurface, from the stored settings, then FrontrApp. dynamicColor off so the pictures
+    // do not depend on the machine's palette; inspection mode on as captureForDevice sets it.
     private fun showApp() {
         compose.activity.setContent {
             CompositionLocalProvider(LocalInspectionMode provides true) {
                 val store: SettingsStore = GlobalContext.get().get()
                 val settings by store.settings.collectAsState()
-                val dark = when (settings.themeMode) {
-                    ThemeMode.SYSTEM -> isSystemInDarkTheme()
-                    ThemeMode.LIGHT -> false
-                    ThemeMode.DARK -> true
-                }
-                FrontrTheme(
-                    darkTheme = dark,
-                    dynamicColor = false,
-                    pureBlack = settings.pureBlack,
-                    textScale = settings.textScale,
-                    display = DisplayPrefs(compact = settings.compactPosts, squareAvatars = settings.squareAvatars)
-                ) {
-                    val look = rememberGlassLook(MaterialTheme.colorScheme, settings.glass, quiet = true)
-                    CompositionLocalProvider(LocalGlass provides look) {
-                        Box(Modifier.fillMaxSize().glassGround(look, MaterialTheme.colorScheme.background)) {
-                            FrontrApp()
-                        }
-                    }
+                FrontrSurface(settings, dynamicColor = false) {
+                    FrontrApp()
                 }
             }
         }

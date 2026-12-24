@@ -1,8 +1,6 @@
 package com.frontr.app.ui.component
 
 import androidx.activity.ComponentActivity
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -12,9 +10,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.frontr.app.core.model.Post
 import com.frontr.app.core.model.PostKind
 import com.frontr.app.di.appModule
-import com.frontr.app.ui.glass.LocalGlass
-import com.frontr.app.ui.glass.rememberGlassLook
-import com.frontr.app.ui.theme.FrontrTheme
+import com.frontr.app.FrontrSurface
+import com.frontr.app.data.settings.Settings
+import com.frontr.app.data.settings.ThemeMode
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -79,18 +77,15 @@ class PostCardHeaderTapTest {
     private fun show(card: Post, withProfile: Boolean) {
         compose.setContent {
             CompositionLocalProvider(LocalInspectionMode provides true) {
-                FrontrTheme(darkTheme = false, dynamicColor = false) {
-                    val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
-                    CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-                        PostCard(
-                            post = card,
-                            onClick = { clicks++ },
-                            onOpenLink = {},
-                            onDownload = {},
-                            onOpenProfile = if (withProfile) { handle -> opened += handle } else null,
-                            onOpenUser = { name -> users += name }
-                        )
-                    }
+                FrontrSurface(Settings(themeMode = ThemeMode.LIGHT), dynamicColor = false) {
+                    PostCard(
+                        post = card,
+                        onClick = { clicks++ },
+                        onOpenLink = {},
+                        onDownload = {},
+                        onOpenProfile = if (withProfile) { handle -> opened += handle } else null,
+                        onOpenUser = { name -> users += name }
+                    )
                 }
             }
         }

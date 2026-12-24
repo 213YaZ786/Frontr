@@ -1,7 +1,6 @@
 package com.frontr.app.screenshot
 
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,8 +8,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -29,10 +26,9 @@ import com.frontr.app.navigation.LocalReadableInset
 import com.frontr.app.navigation.ReadableScroll
 import com.frontr.app.ui.component.PostCard
 import com.frontr.app.ui.component.ScreenBanner
-import com.frontr.app.ui.glass.LocalGlass
-import com.frontr.app.ui.glass.glassGround
-import com.frontr.app.ui.glass.rememberGlassLook
-import com.frontr.app.ui.theme.FrontrTheme
+import com.frontr.app.FrontrSurface
+import com.frontr.app.data.settings.Settings
+import com.frontr.app.data.settings.ThemeMode
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -139,13 +135,8 @@ class PostMenuScreenshotTest : ScreenshotBase() {
             RuntimeEnvironment.setFontScale(2f)
             compose.activity.setContent {
                 CompositionLocalProvider(LocalInspectionMode provides true) {
-                    FrontrTheme(darkTheme = false, dynamicColor = false) {
-                        val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
-                        CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-                            Box(Modifier.fillMaxSize().glassGround(look, MaterialTheme.colorScheme.background)) {
-                                ReadableScroll { Home() }
-                            }
-                        }
+                    FrontrSurface(Settings(themeMode = ThemeMode.LIGHT), dynamicColor = false) {
+                        ReadableScroll { Home() }
                     }
                 }
             }

@@ -1,0 +1,11 @@
+Nouveautés
+Animations plus fluides et fondu sous les titres.
+L'écran reste allumé pendant une vidéo.
+Débrancher le casque la met en pause.
+Les Réglages montrent la section que vous ouvrez.
+Réglages, Lecture peut afficher les communautés sensibles, désactivé par défaut.
+
+Corrections
+Plus aucun texte noir en mode sombre.
+Une vidéo avec le son met votre musique en pause, une vidéo muette la laisse.
+Le 10 s du double appui s'affiche du côté touché, loin des boutons.
