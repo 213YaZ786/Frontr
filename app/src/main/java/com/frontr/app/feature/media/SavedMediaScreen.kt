@@ -30,6 +30,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import com.frontr.app.ui.component.BoldIconButton
 import com.frontr.app.ui.component.QuietButton
+import com.frontr.app.ui.component.LocalLeftHanded
+import com.frontr.app.ui.component.OneHandedMode
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -141,6 +143,9 @@ private fun AccountGroup(
     onDeleteAccount: () -> Unit
 ) {
     val context = LocalContext.current
+    // Left-handed, each row lays its Delete first, as the kit's ListCapsule lays its end, the words after it.
+    val oneHandedMode = if (LocalLeftHanded.current) OneHandedMode.START else OneHandedMode.END
+    val rowArrangement = if (oneHandedMode == OneHandedMode.START) Arrangement.spacedBy(12.dp) else Arrangement.SpaceBetween
 
     ZoneSurface(
         modifier = Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 5.dp),
@@ -150,8 +155,10 @@ private fun AccountGroup(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = rowArrangement
             ) {
+                val deleteAll: @Composable () -> Unit = { BoldButton(onClick = onDeleteAccount) { Text("Delete all") } }
+                if (oneHandedMode == OneHandedMode.START) deleteAll()
                 Column {
                     Text("r/${group.handle}", style = MaterialTheme.typography.titleSmall)
                     Text(
@@ -161,24 +168,28 @@ private fun AccountGroup(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                BoldButton(onClick = onDeleteAccount) { Text("Delete all") }
+                if (oneHandedMode == OneHandedMode.END) deleteAll()
             }
 
             group.posts.forEach { post ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = rowArrangement
                 ) {
+                    val deletePost: @Composable () -> Unit = {
+                        BoldIconButton(onClick = { onDeletePost(post.postId) }) {
+                            Icon(FrontrIcons.Delete, contentDescription = "Delete this post's media")
+                        }
+                    }
+                    if (oneHandedMode == OneHandedMode.START) deletePost()
                     QuietButton(onClick = { onOpenPost(post.postId) }) {
                         Text(
                             "${post.files} file${if (post.files == 1) "" else "s"}, " +
                                 Formatter.formatShortFileSize(context, post.bytes)
                         )
                     }
-                    BoldIconButton(onClick = { onDeletePost(post.postId) }) {
-                        Icon(FrontrIcons.Delete, contentDescription = "Delete this post's media")
-                    }
+                    if (oneHandedMode == OneHandedMode.END) deletePost()
                 }
             }
         }

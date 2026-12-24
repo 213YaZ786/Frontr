@@ -39,7 +39,12 @@
         <package android:name="com.linkedout.app" />
     </queries>
 
+    <!-- intentMatchingFlags as LinkedOut's application: an explicit intent another app sends must match the
+         component's filter (Android 16's Safer Intents). It never applies within the app. The VIEW and SEND
+         filters declare what MainActivity takes.
+         https://github.com/213YaZ786/LinkedOut/blob/main/app/src/main/AndroidManifest.xml#application -->
     <application
+        android:intentMatchingFlags="enforceIntentFilter"
         android:memtagMode="sync"
         android:name=".FrontrApplication"
         android:allowBackup="true"
@@ -71,6 +76,11 @@
                 which Settings links to. Paths are not filtered here,
                 LinkRouter decides and hands anything it cannot show, a user
                 or a share link, to the browser.
+
+                "*.reddit.com" matches every subdomain, www, old, np, fr and
+                the rest, but not the bare domain, so reddit.com is listed on
+                its own line. This is the host set RedditLink accepts.
+                https://developer.android.com/guide/topics/manifest/data-element
             -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -79,10 +89,7 @@
                 <data android:scheme="https" />
                 <data android:scheme="http" />
                 <data android:host="reddit.com" />
-                <data android:host="www.reddit.com" />
-                <data android:host="old.reddit.com" />
-                <data android:host="new.reddit.com" />
-                <data android:host="m.reddit.com" />
+                <data android:host="*.reddit.com" />
                 <data android:host="redd.it" />
             </intent-filter>
 

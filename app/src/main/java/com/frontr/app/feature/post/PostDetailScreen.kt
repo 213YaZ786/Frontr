@@ -150,6 +150,8 @@ import com.frontr.app.ui.component.Avatar
 import com.frontr.app.ui.component.ContentHider
 import com.frontr.app.ui.component.EmptyZone
 import com.frontr.app.ui.component.ModerationUI
+import com.frontr.app.ui.component.MutedPost
+import com.frontr.app.data.mute.MutedWordStore
 import com.frontr.app.core.model.TextRange
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.testTag
@@ -363,6 +365,8 @@ private fun ConversationView(
     val downloader: MediaDownloader = koinInject()
     val settingsStore: SettingsStore = koinInject()
     val settings by settingsStore.settings.collectAsState()
+    val mutedWords by koinInject<MutedWordStore>().items.collectAsState()
+    var revealed by remember(post.id) { mutableStateOf(setOf<String>()) }
     var viewing by remember { mutableStateOf<Pair<Post, Int>?>(null) }
     val conversation = (thread as? ThreadState.Ready)?.conversation
     // The folded comments, by id, for the page's life and through a recreation (Jerboa keeps them in its
@@ -392,6 +396,8 @@ private fun ConversationView(
         val i = comments.indexOfFirst { (it as? CommentLine.Reply)?.post?.id == find.searchCommentId }
         if (i < 0) return@LaunchedEffect
         foldedAround(comments, i, isExpanded).forEach(toggleExpanded)
+        // A muted word's fold opens on the comment found too, as Show does.
+        find.searchCommentId?.let { revealed = revealed + it }
         listState.animateScrollToItem(firstCommentIndex(conversation) + i, -statusBar)
     }
 
@@ -524,24 +530,34 @@ private fun ConversationView(
                             // A comment has no page of its own in Frontr: a tap folds it and its replies, a long press
                             // opens Copy text and Share; its name, links and pictures keep their own taps.
                             CommentNodeItem(visible = !isCollapsedByParent[index]) {
-                                Comment(
+                                // A muted word folds the comment alone, its answers stay under it (point 93). The fold
+                                // starts where the comment's words do, its own margin is the page's gutter.
+                                MutedPost(
                                     post = line.post,
-                                    depth = depth,
-                                    isExpanded = isExpanded(line.post.id),
-                                    collapsedCommentsCount = collapsedCommentsCount(nodes, index),
-                                    isSubmitter = isSubmitter(line.post, post),
-                                    toggleExpanded = { toggleExpanded(line.post.id) },
-                                    modifier = gutter,
-                                    onOpenProfile = { name -> RedditLink.userUrl(name)?.let(uriHandler::openUri) },
-                                    onOpenMedia = { media -> viewing = line.post to media },
-                                    downloader = downloader,
-                                    highlight = find.highlight,
-                                    isSearchResult = line.post.id == find.searchCommentId,
-                                    // ReadMarks.markReadIfOld's test the other way round: written after the previous
-                                    // visit is new; at a first visit nothing is.
-                                    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/data/read/ReadMarks.kt#markReadIfOld
-                                    isNew = lastVisit != null && line.post.publishedAtMillis > lastVisit
-                                )
+                                    mutedWords = mutedWords,
+                                    revealed = revealed,
+                                    onReveal = { revealed = revealed + it },
+                                    modifier = Modifier.padding(start = (INDENT_STEP * depth).dp, bottom = 16.dp)
+                                ) {
+                                    Comment(
+                                        post = line.post,
+                                        depth = depth,
+                                        isExpanded = isExpanded(line.post.id),
+                                        collapsedCommentsCount = collapsedCommentsCount(nodes, index),
+                                        isSubmitter = isSubmitter(line.post, post),
+                                        toggleExpanded = { toggleExpanded(line.post.id) },
+                                        modifier = gutter,
+                                        onOpenProfile = { name -> RedditLink.userUrl(name)?.let(uriHandler::openUri) },
+                                        onOpenMedia = { media -> viewing = line.post to media },
+                                        downloader = downloader,
+                                        highlight = find.highlight,
+                                        isSearchResult = line.post.id == find.searchCommentId,
+                                        // ReadMarks.markReadIfOld's test the other way round: written after the previous
+                                        // visit is new; at a first visit nothing is.
+                                        // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/data/read/ReadMarks.kt#markReadIfOld
+                                        isNew = lastVisit != null && line.post.publishedAtMillis > lastVisit
+                                    )
+                                }
                             }
                         }
                         is CommentLine.More -> item(key = "m" + line.cursor) {

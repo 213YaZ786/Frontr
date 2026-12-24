@@ -118,6 +118,9 @@ class AccountsViewModel(
         viewModelScope.launch { if (!markedSensitive(handle)) store.add(handle, sort, country) }
     }
 
+    // https://raw.githubusercontent.com/213YaZ786/LinkedOut/main/app/src/main/java/com/linkedout/app/feature/accounts/AccountsViewModel.kt#unfollow
+    fun unfollow(handle: String) = store.remove(handle)
+
     /**
      * The posts stored in the old order go, so the sub shows the new one,
      * not a mix; Home fetches it again as soon as the order is saved.

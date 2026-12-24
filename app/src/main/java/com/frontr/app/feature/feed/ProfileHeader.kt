@@ -64,6 +64,8 @@ import com.frontr.app.core.model.Feed
 import com.frontr.app.navigation.LocalReadableInset
 import com.frontr.app.ui.component.Avatar
 import com.frontr.app.ui.component.BoldIconButton
+import com.frontr.app.ui.component.LocalLeftHanded
+import com.frontr.app.ui.component.OneHandedMode
 import com.frontr.app.ui.icon.FrontrIcons
 import com.frontr.app.ui.component.rememberMediaPolicy
 
@@ -153,20 +155,27 @@ internal fun ProfileHeader(
                 ) {
                     Avatar(url = avatar, name = name ?: handle, size = AvatarSize)
                 }
-                // The buttons row: justify_end, px_lg 16, pt_md 8 below the banner.
+                // The buttons row: justify_end, px_lg 16, pt_md 8 below the banner. Left-handed ([LocalLeftHanded]) it sits
+                // right after the icon, which stays, with Follow first, as the kit's rows trade their ends.
+                val oneHandedMode = if (LocalLeftHanded.current) OneHandedMode.START else OneHandedMode.END
                 if (!isUser) Row(
-                    Modifier.align(Alignment.TopEnd)
-                        .padding(top = ProfileBannerHeight + 8.dp, end = 16.dp + readable),
+                    Modifier.align(if (oneHandedMode == OneHandedMode.START) Alignment.TopStart else Alignment.TopEnd)
+                        .padding(
+                            top = ProfileBannerHeight + 8.dp,
+                            start = if (oneHandedMode == OneHandedMode.START) AvatarLeft + AvatarSize + AvatarRing * 2 + 8.dp + readable else 0.dp,
+                            end = 16.dp + readable
+                        ),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (oneHandedMode == OneHandedMode.START) FollowButton(following = isFollowing, onClick = onToggleFollow)
                     // Add to home screen (point 83), before Follow; only where the launcher can pin a shortcut.
                     if (onAddToHome != null) {
                         BoldIconButton(onClick = onAddToHome) {
                             Icon(FrontrIcons.AddToHomeScreen, contentDescription = "Add to home screen")
                         }
                     }
-                    FollowButton(following = isFollowing, onClick = onToggleFollow)
+                    if (oneHandedMode == OneHandedMode.END) FollowButton(following = isFollowing, onClick = onToggleFollow)
                 }
             }
             Spacer(Modifier.height(4.dp))

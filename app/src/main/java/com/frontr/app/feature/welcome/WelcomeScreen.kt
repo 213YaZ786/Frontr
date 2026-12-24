@@ -303,6 +303,14 @@ private fun rememberSetup(): Setup {
             summary = "Open reddit.com links in Frontr",
             done = linksOn, required = false,
             onClick = { openLinkSettings(context) }
+        ),
+        // A preference, never a step left: done either way, its state line On or Off (done = true, required = false).
+        SetupTile(
+            id = "leftHanded", name = "Left-handed", title = "Left-handed", icon = SettingsIcons.SwipeLeft,
+            state = if (current.leftHanded) "On" else "Off",
+            summary = "Buttons on the left",
+            done = true, required = false,
+            onClick = { store.update { it.copy(leftHanded = !it.leftHanded) } }
         )
     )
     return Setup(tiles, dialog, current, chooseUpdates, chooseNotify, notifyOn)
@@ -427,7 +435,7 @@ private fun redditLinksEnabled(context: Context): Boolean {
     val state = runCatching { manager.getDomainVerificationUserState(context.packageName) }
         .getOrNull() ?: return false
     if (!state.isLinkHandlingAllowed) return false
-    return listOf("reddit.com", "www.reddit.com", "old.reddit.com", "new.reddit.com", "m.reddit.com", "redd.it").any { host ->
+    return listOf("reddit.com", "*.reddit.com", "redd.it").any { host ->
         val hostState = state.hostToStateMap[host]
         hostState == DomainVerificationUserState.DOMAIN_STATE_SELECTED ||
             hostState == DomainVerificationUserState.DOMAIN_STATE_VERIFIED

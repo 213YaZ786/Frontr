@@ -176,6 +176,11 @@ private fun appearanceTiles(settings: com.frontr.app.data.settings.Settings, vie
         id = "square", name = "Square avatars", title = "Square avatars", icon = FrontrIcons.Person,
         summary = "Rounded squares instead of circles",
         checked = settings.squareAvatars, onChange = viewModel::setSquareAvatars
+    ),
+    SettingsSwitchTile(
+        id = "lefthanded", name = "Left-handed", title = "Left-handed", icon = SettingsIcons.SwipeLeft,
+        summary = "",
+        checked = settings.leftHanded, onChange = viewModel::setLeftHanded
     )
 )
 // not ported: PRIVACY (LinkedOut's browsing data section: Frontr has no cookie clearing to offer)
@@ -802,7 +807,7 @@ private fun redditLinksEnabled(context: Context): Boolean {
     val state = runCatching { manager.getDomainVerificationUserState(context.packageName) }
         .getOrNull() ?: return false
     if (!state.isLinkHandlingAllowed) return false
-    return listOf("reddit.com", "www.reddit.com", "old.reddit.com", "new.reddit.com", "m.reddit.com", "redd.it").any { host ->
+    return listOf("reddit.com", "*.reddit.com", "redd.it").any { host ->
         val hostState = state.hostToStateMap[host]
         hostState == DomainVerificationUserState.DOMAIN_STATE_SELECTED ||
             hostState == DomainVerificationUserState.DOMAIN_STATE_VERIFIED

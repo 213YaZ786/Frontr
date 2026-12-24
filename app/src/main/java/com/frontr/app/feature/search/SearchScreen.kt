@@ -62,7 +62,13 @@ import com.frontr.app.core.model.Post
 import com.frontr.app.data.settings.SettingsStore
 import com.frontr.app.feature.media.MediaViewer
 import com.frontr.app.navigation.LocalReadableInset
+import com.frontr.app.data.mute.MutedWord
+import com.frontr.app.data.mute.MutedWordStore
+import com.frontr.app.ui.component.LocalLeftHanded
+import com.frontr.app.ui.component.MutedPost
+import com.frontr.app.ui.component.OneHandedMode
 import com.frontr.app.ui.component.PostCard
+import com.frontr.app.ui.component.mutedWordsBeside
 import com.frontr.app.ui.icon.FrontrIcons
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
@@ -90,6 +96,7 @@ fun SearchScreen(
     val recentSearchQueries by viewModel.recentSearchQueries.collectAsState()
     // A read post's title and text dimmed among the results as in the feeds (point 82).
     val readIds by koinInject<ReadMarks>().read.collectAsState()
+    val mutedWords by koinInject<MutedWordStore>().items.collectAsState()
     SearchContent(
         state = state,
         typed = typed,
@@ -102,7 +109,8 @@ fun SearchScreen(
         onSearchTriggered = viewModel::onSearchTriggered,
         onRemoveItemClick = viewModel::onRemoveItemClick,
         onClearRecentSearches = viewModel::clearRecentSearches,
-        readIds = readIds
+        readIds = readIds,
+        mutedWords = mutedWords
     )
 }
 
@@ -126,8 +134,12 @@ internal fun SearchContent(
     onSearchTriggered: (String) -> Unit = {},
     onRemoveItemClick: (String) -> Unit = {},
     onClearRecentSearches: () -> Unit = {},
-    readIds: Set<String> = emptySet()
+    readIds: Set<String> = emptySet(),
+    mutedWords: List<MutedWord> = emptyList()
 ) {
+    // A result holding a muted word is folded as in the feeds, except for a muted word the reader typed.
+    val folding = remember(typed, mutedWords) { mutedWordsBeside(typed, mutedWords) }
+    var revealed by remember { mutableStateOf(setOf<String>()) }
     val uriHandler = LocalUriHandler.current
     val focus = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
@@ -246,22 +258,25 @@ internal fun SearchContent(
             }
 
             items(state.results, key = { it.id }) { post ->
-                PostCard(
-                    post = post,
-                    onClick = {
-                        focus.clearFocus()
-                        onOpenPost(post)
-                    },
-                    onOpenProfile = onOpenFeed,
-                    onOpenUser = { name -> RedditLink.userUrl(name)?.let(uriHandler::openUri) },
-                    onOpenLink = { uriHandler.openUri(it) },
-                    onDownload = { onDownload(it, post) },
-                    showStats = showCounts,
-                    onOpenMedia = { index -> viewing = post to index },
-                    marks = typed,
-                    read = post.id in readIds,
-                    modifier = Modifier.animateItem()
-                )
+                val row = Modifier.animateItem()
+                MutedPost(post, folding, revealed, onReveal = { revealed = revealed + it }, modifier = row) {
+                    PostCard(
+                        post = post,
+                        onClick = {
+                            focus.clearFocus()
+                            onOpenPost(post)
+                        },
+                        onOpenProfile = onOpenFeed,
+                        onOpenUser = { name -> RedditLink.userUrl(name)?.let(uriHandler::openUri) },
+                        onOpenLink = { uriHandler.openUri(it) },
+                        onDownload = { onDownload(it, post) },
+                        showStats = showCounts,
+                        onOpenMedia = { index -> viewing = post to index },
+                        marks = typed,
+                        read = post.id in readIds,
+                        modifier = row
+                    )
+                }
             }
         }
     }
@@ -315,14 +330,22 @@ private fun RecentSearchesBody(
  * the round remove action at its end ("Remove <q>").
  * https://github.com/bluesky-social/social-app/blob/main/src/screens/Search/components/SearchHistory.tsx#SearchHistory
  * not ported: SearchHistoryItem's filter count chip (no filters here)
+ * Left-handed ([LocalLeftHanded]) the remove action is laid first, as the kit's ListCapsule lays its end.
  */
 @Composable
 private fun SearchHistoryItem(q: String, onPress: () -> Unit, onRemove: () -> Unit) {
+    val oneHandedMode = if (LocalLeftHanded.current) OneHandedMode.START else OneHandedMode.END
+    val remove: @Composable () -> Unit = {
+        BoldIconButton(onClick = onRemove) {
+            Icon(FrontrIcons.Close, contentDescription = "Remove $q")
+        }
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        if (oneHandedMode == OneHandedMode.START) remove()
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -334,8 +357,6 @@ private fun SearchHistoryItem(q: String, onPress: () -> Unit, onRemove: () -> Un
         ) {
             Text(q, style = MaterialTheme.typography.bodyLarge)
         }
-        BoldIconButton(onClick = onRemove) {
-            Icon(FrontrIcons.Close, contentDescription = "Remove $q")
-        }
+        if (oneHandedMode == OneHandedMode.END) remove()
     }
 }

@@ -31,7 +31,9 @@ import com.frontr.app.core.model.Conversation
 import com.frontr.app.core.model.Post
 import com.frontr.app.core.model.PostKind
 import com.frontr.app.core.model.PostStats
+import com.frontr.app.data.mute.MutedWordStore
 import com.frontr.app.di.appModule
+import org.koin.core.context.GlobalContext
 import com.frontr.app.feature.post.PostPage
 import com.frontr.app.feature.post.ThreadState
 import org.junit.After
@@ -275,6 +277,25 @@ class PostPageScreenshotTest : ScreenshotBase() {
 
     @Test
     fun arabicCommentsEdge() = captureEdge("post_page_arabic_comments") { Page(ready(arabicLines)) }
+
+    // Point 93: "gesture" muted, the answer holding it is folded at its depth, the comments around it as they are. Muted
+    // in the app's own store as Settings mutes a word, taken back after.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/PostPageScreenshotTest.kt#withComments
+    private fun withMuted(block: () -> Unit) {
+        val store = GlobalContext.get().get<MutedWordStore>()
+        store.addMutedWord("gesture")
+        try {
+            block()
+        } finally {
+            store.removeMutedWord("gesture")
+        }
+    }
+
+    @Test
+    fun mutedComment() = withMuted { capture("post_page_muted") { Page(ready(lines)) } }
+
+    @Test
+    fun mutedCommentEdge() = withMuted { captureEdge("post_page_muted") { Page(ready(lines)) } }
 
     @Test
     fun withCommentsEdge() = captureEdge("post_page_comments") { Page(ready(lines)) }

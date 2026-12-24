@@ -75,6 +75,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import com.frontr.app.feature.feed.ConfirmUnfollow
+import com.frontr.app.ui.component.HoldAction
+import com.frontr.app.ui.component.HoldMenu
 import com.frontr.app.ui.component.Avatar
 import com.frontr.app.ui.component.relativeTime
 import com.frontr.app.ui.icon.FrontrIcons
@@ -86,7 +93,7 @@ import org.koin.androidx.compose.koinViewModel
  * offers to open that sub or follow it. Reddit has no search for logged out
  * readers that Frontr could use, so a sub is typed or pasted.
  * Typing never follows anyone.
- * Unfollowing happens on the profile, which keeps it away from a stray tap.
+ * Unfollowing is on the profile and in a row's long press menu, and asks first.
  */
 @Composable
 fun AccountsScreen(
@@ -144,6 +151,18 @@ fun AccountsScreen(
     val context = LocalContext.current
     val haptics = rememberHaptics()
 
+    // The community page's own question, named with the community: a list has several.
+    var confirmUnfollow by remember { mutableStateOf<AccountRow?>(null) }
+    confirmUnfollow?.let { row ->
+        ConfirmUnfollow(
+            title = "Unfollow ${row.name ?: "r/${row.handle}"}?",
+            onDismissRequest = { confirmUnfollow = null },
+            onUnfollow = {
+                confirmUnfollow = null
+                viewModel.unfollow(row.handle)
+            }
+        )
+    }
 
     // Coming back from a profile may have brought new posts or an avatar.
     LaunchedEffect(Unit) { viewModel.refresh() }
@@ -408,7 +427,8 @@ fun AccountsScreen(
                     onCountry = { placing = row },
                     // Only once the reader has made a folder. With Main alone
                     // the chip would name the one place everything is.
-                    onFile = if (folders.size > 1) ({ filing = row }) else null
+                    onFile = if (folders.size > 1) ({ filing = row }) else null,
+                    onUnfollow = { confirmUnfollow = row }
                 )
             }
 
@@ -430,51 +450,87 @@ fun AccountsScreen(
     }
 }
 
-// The two rows of Subreddits on the kit's ListCapsule, Dialer's Recents card.
-// https://raw.githubusercontent.com/213YaZ786/Dialer/main/app/src/main/java/com/yaz/dialer/feature/recents/RecentsScreen.kt#CallLine
-// not ported: callBack, CallButton (platform: Dialer's calling classes are in no other app)
+/**
+ * One followed community on the kit's capsule. A tap opens it, a long press the suite's HoldMenu (Open, File once there
+ * is a folder to file in, Unfollow), the capsule drawn twice, in the list and lifted, and the menu opened as the post
+ * card does.
+ * https://raw.githubusercontent.com/213YaZ786/LinkedOut/main/app/src/main/java/com/linkedout/app/feature/accounts/AccountsScreen.kt#AccountCard
+ * Frontr has its chips under the name where LinkedOut has the headline, and no unread count.
+ */
 @Composable
 internal fun AccountCard(
     row: AccountRow,
     onClick: () -> Unit,
     onSort: () -> Unit,
     onCountry: () -> Unit,
-    onFile: (() -> Unit)?
+    onFile: (() -> Unit)?,
+    onUnfollow: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    ListCapsule(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        face = { Avatar(url = row.avatarUrl, name = row.name ?: row.handle, size = ItemLeadingAvatarSize) }
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                row.name ?: "r/${row.handle}",
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(end = 8.dp)
-            )
-            Text(
-                // Its page data marks it sensitive: none of its posts is shown, the row says why.
-                if (row.sensitive) "Marked sensitive" else row.lastPostMillis?.let(::relativeTime) ?: "Not read yet",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+    val haptics = rememberHaptics()
+    var menuOpen by remember { mutableStateOf(false) }
+    // The zone's place in its window, which HoldMenu lifts the copy from.
+    var bounds by remember { mutableStateOf(Rect.Zero) }
+    // The lifted copy takes no tap: its clicks are null, its chips do nothing.
+    val zone: @Composable (Modifier, (() -> Unit)?, (() -> Unit)?) -> Unit = { outer, onTap, onLongClick ->
+        val held = onTap == null
+        ListCapsule(
+            onClick = onTap,
+            onLongClick = onLongClick,
+            modifier = outer.fillMaxWidth(),
+            face = { Avatar(url = row.avatarUrl, name = row.name ?: row.handle, size = ItemLeadingAvatarSize) }
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    row.name ?: "r/${row.handle}",
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                )
+                Text(
+                    // Its page data marks it sensitive: none of its posts is shown, the row says why.
+                    if (row.sensitive) "Marked sensitive" else row.lastPostMillis?.let(::relativeTime) ?: "Not read yet",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            // Controls, not labels: tapping the card opens the sub,
+            // tapping a chip sets its order, country or folder.
+            FeedChoiceChips(
+                handle = row.handle,
+                sort = row.sort,
+                country = row.country,
+                onSort = { if (!held) onSort() },
+                onCountry = { if (!held) onCountry() },
+                folder = row.folder,
+                onFile = onFile?.let { file -> { if (!held) file() } }
             )
         }
-        // Controls, not labels: tapping the card opens the sub,
-        // tapping a chip sets its order, country or folder.
-        FeedChoiceChips(
-            handle = row.handle,
-            sort = row.sort,
-            country = row.country,
-            onSort = onSort,
-            onCountry = onCountry,
-            folder = row.folder,
-            onFile = onFile
+    }
+    Box(modifier) {
+        zone(
+            Modifier
+                .onGloballyPositioned { bounds = it.boundsInWindow() }
+                .graphicsLayer { alpha = if (menuOpen) 0f else 1f },
+            { haptics.tick(); onClick() },
+            { haptics.firm(); menuOpen = true }
         )
+        if (menuOpen) {
+            HoldMenu(
+                bounds = bounds,
+                actions = listOfNotNull(
+                    HoldAction(FrontrIcons.Person, "Open", run = onClick),
+                    onFile?.let { HoldAction(FrontrIcons.Folder, "File", run = it) },
+                    HoldAction(FrontrIcons.Delete, "Unfollow", danger = true, run = onUnfollow)
+                ),
+                onDismiss = { menuOpen = false }
+            ) { zone(Modifier, null, null) }
+        }
     }
 }
 
+// The community typed and not followed yet, on the same capsule in the accent.
 @Composable
 internal fun CandidateCard(
     handle: String,

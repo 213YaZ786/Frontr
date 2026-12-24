@@ -81,9 +81,8 @@ import com.frontr.app.ui.component.ErrorPanel
 import com.frontr.app.ui.component.LocalDockPadding
 import com.frontr.app.ui.component.LocalInlinePlaying
 import com.frontr.app.ui.component.PostCard
-import com.frontr.app.ui.component.FoldedPost
+import com.frontr.app.ui.component.MutedPost
 import com.frontr.app.data.mute.MutedWordStore
-import com.frontr.app.data.mute.mutedWordIn
 import com.frontr.app.data.read.ReadMarks
 import com.frontr.app.ui.component.PullRevealBox
 import com.frontr.app.ui.component.rememberInlineTarget
@@ -116,20 +115,13 @@ fun FeedScreen(
     val haptics = rememberHaptics()
     var confirmUnfollow by remember { mutableStateOf(false) }
     if (confirmUnfollow) {
-        ZoneAlertDialog(
+        ConfirmUnfollow(
+            title = "Unfollow?",
             onDismissRequest = { confirmUnfollow = false },
-            // Drops touches while another app's window covers the dialog (filterTouchesWhenObscured, the kit's ZoneDialog):
-            // https://github.com/super-productivity/super-productivity/blob/master/android/app/src/main/java/com/superproductivity/superproductivity/webview/WebViewBlockActivity.kt#WebViewBlockActivity
-            refuseObscuredTaps = true,
-            title = { Text("Unfollow?") },
-            confirmButton = {
-                QuietButton(onClick = {
-                    confirmUnfollow = false
-                    haptics.done()
-                    viewModel.toggleFollow()
-                }) { Text("Unfollow") }
-            },
-            dismissButton = { QuietButton(onClick = { confirmUnfollow = false }) { Text("Cancel") } }
+            onUnfollow = {
+                confirmUnfollow = false
+                viewModel.toggleFollow()
+            }
         )
     }
     RejectOnFailure(state.error)
@@ -314,40 +306,26 @@ fun FeedScreen(
             }
 
             items(shown, key = { it.id }) { post ->
-                // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/feed/FeedScreen.kt#FeedScreen
-                // not ported: FeedScreen (the screen is this file; only the post row is changed)
-                val mutedWord = remember(post, mutedWords) {
-                    mutedWordIn(
-                        mutedWords,
-                        listOfNotNull(
-                            post.text, post.quoted?.text, post.card?.title, post.card?.description,
-                            post.authorName, post.authorHandle, post.relatedHandle
-                        ) + post.links
-                    )
-                }
-                if (mutedWord != null && post.id !in revealed) {
-                    Box(Modifier.padding(horizontal = readable).animateItem()) {
-                        FoldedPost(mutedWord, onShow = { revealed = revealed + post.id })
+                val row = Modifier.padding(horizontal = readable).animateItem()
+                MutedPost(post, mutedWords, revealed, onReveal = { revealed = revealed + it }, modifier = row) {
+                    if (post.kind == PostKind.REPLY) {
+                        CommentCard(post, onClick = { onOpenPost(post) }, modifier = row)
+                    } else {
+                        PostCard(
+                            post = post,
+                            read = marksReady && post.id in readIds,
+                            onClick = { onOpenPost(post) },
+                            onOpenProfile = onOpenFeed.takeIf { !post.authorHandle.equals(handle, ignoreCase = true) },
+                            // The user's own page does not open itself again.
+                            onOpenUser = { name -> if (!name.equals(user, ignoreCase = true)) RedditLink.userUrl(name)?.let(uriHandler::openUri) },
+                            onOpenLink = { uriHandler.openUri(it) },
+                            onDownload = { downloader.download(it, post.authorHandle, post.permalink) },
+                            showStats = settings.showCounts,
+                            onOpenMedia = { index -> viewing = Triple(post.id, post.media, index) },
+                            modifier = row
+                        )
                     }
-                    return@items
                 }
-                if (post.kind == PostKind.REPLY) {
-                    CommentCard(post, onClick = { onOpenPost(post) }, modifier = Modifier.padding(horizontal = readable).animateItem())
-                    return@items
-                }
-                PostCard(
-                    post = post,
-                    read = marksReady && post.id in readIds,
-                    onClick = { onOpenPost(post) },
-                    onOpenProfile = onOpenFeed.takeIf { !post.authorHandle.equals(handle, ignoreCase = true) },
-                    // The user's own page does not open itself again.
-                    onOpenUser = { name -> if (!name.equals(user, ignoreCase = true)) RedditLink.userUrl(name)?.let(uriHandler::openUri) },
-                    onOpenLink = { uriHandler.openUri(it) },
-                    onDownload = { downloader.download(it, post.authorHandle, post.permalink) },
-                    showStats = settings.showCounts,
-                    onOpenMedia = { index -> viewing = Triple(post.id, post.media, index) },
-                    modifier = Modifier.padding(horizontal = readable).animateItem()
-                )
             }
 
             item(key = "footer") {
@@ -412,6 +390,30 @@ internal fun SensitiveCommunity(isFollowing: Boolean, onAction: () -> Unit, modi
         actionLabel = if (isFollowing) "Unfollow" else null,
         onAction = if (isFollowing) onAction else null,
         modifier = modifier
+    )
+}
+
+/**
+ * The question asked before a community is dropped, on its page and from a row's long press in Subreddits: FeedScreen's
+ * own dialog, moved out unchanged with its [title].
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/feed/FeedScreen.kt#FeedScreen
+ * not ported: FeedScreen (in app/src/main/java/com/frontr/app/feature/feed/FeedScreen.kt#FeedScreen)
+ */
+@Composable
+internal fun ConfirmUnfollow(title: String, onDismissRequest: () -> Unit, onUnfollow: () -> Unit) {
+    val haptics = rememberHaptics()
+    ZoneAlertDialog(
+        onDismissRequest = onDismissRequest,
+        // Drops touches while another app's window covers the dialog (filterTouchesWhenObscured, the kit's ZoneDialog).
+        refuseObscuredTaps = true,
+        title = { Text(title) },
+        confirmButton = {
+            QuietButton(onClick = {
+                haptics.done()
+                onUnfollow()
+            }) { Text("Unfollow") }
+        },
+        dismissButton = { QuietButton(onClick = onDismissRequest) { Text("Cancel") } }
     )
 }
 

@@ -9,6 +9,7 @@ import com.frontr.app.data.settings.Settings
 import com.frontr.app.ui.glass.rememberGlassLook
 import com.frontr.app.ui.glass.glassGround
 import com.frontr.app.ui.glass.LocalGlass
+import com.frontr.app.ui.component.LocalLeftHanded
 import android.content.Intent
 import android.graphics.Color
 import android.widget.Toast
@@ -80,8 +81,8 @@ class MainActivity : ComponentActivity() {
  * https://raw.githubusercontent.com/213YaZ786/LinkedOut/main/app/src/main/java/com/linkedout/app/MainActivity.kt#LinkedOutSurface
  * Text and icons with no colour of their own take the page's text colour, as Material's Surface provides its content
  * colour to what it holds; without it Compose draws them in Material's default black, unreadable by night.
- * Frontr's browser check runs in a web view that is never part of the page (core/network/WebPages) and it has no
- * Left-handed setting: nothing is drawn under or over the app.
+ * Frontr's browser check runs in a web view that is never part of the page (core/network/WebPages): nothing is drawn
+ * under or over the app.
  */
 @Composable
 internal fun FrontrSurface(
@@ -122,7 +123,8 @@ internal fun FrontrSurface(
         val look = rememberGlassLook(MaterialTheme.colorScheme, settings.glass, quiet = true)
         CompositionLocalProvider(
             LocalGlass provides look,
-            LocalContentColor provides MaterialTheme.colorScheme.onBackground
+            LocalContentColor provides MaterialTheme.colorScheme.onBackground,
+            LocalLeftHanded provides settings.leftHanded
         ) {
             Box(Modifier.fillMaxSize().glassGround(look, MaterialTheme.colorScheme.background)) {
                 content()

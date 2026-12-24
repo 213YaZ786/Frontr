@@ -5,7 +5,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.frontr.app.core.model.FeedSort
@@ -61,13 +65,28 @@ class AccountsCapsuleDraftScreenshotTest : ScreenshotBase() {
     )
 
     @Test
-    fun accountsCapsule() = capture("accounts_capsule_draft") {
+    fun accountsCapsule() = capture("accounts_capsule_draft") { Rows() }
+
+    // A followed community held (point 95): Open, File, then Unfollow, the capsule lifted over the blurred page. The menu
+    // is a Dialog, so the picture is the window's, as PostMenuScreenshotTest's holdPost takes the post's.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/PostMenuScreenshotTest.kt#holdPost
+    private fun holdRow() {
+        compose.onNodeWithText("Android", useUnmergedTree = true).performTouchInput { longClick() }
+        repeat(30) { compose.mainClock.advanceTimeByFrame() }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun followedMenu() = capture("accounts_menu", interact = ::holdRow, window = true) { Rows() }
+
+    @Composable
+    private fun Rows() {
         Column(
             Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = PageGutter + LocalReadableInset.current),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             rows.forEach { (row, filed) ->
-                AccountCard(row, onClick = {}, onSort = {}, onCountry = {}, onFile = if (filed) ({}) else null)
+                AccountCard(row, onClick = {}, onSort = {}, onCountry = {}, onFile = if (filed) ({}) else null, onUnfollow = {})
             }
             CandidateCard("grapheneos", onOpen = {}, onFollow = {}) {
                 FeedChoiceChips(handle = "grapheneos", sort = FeedSort.BEST, country = null, onSort = {}, onCountry = {})

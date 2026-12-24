@@ -105,9 +105,8 @@ import com.frontr.app.data.settings.SettingsStore
 import com.frontr.app.core.model.Post
 import com.frontr.app.feature.media.MediaViewer
 import com.frontr.app.ui.component.PostCard
-import com.frontr.app.ui.component.FoldedPost
+import com.frontr.app.ui.component.MutedPost
 import com.frontr.app.data.mute.MutedWordStore
-import com.frontr.app.data.mute.mutedWordIn
 import com.frontr.app.ui.icon.FrontrIcons
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -494,43 +493,29 @@ fun TimelineScreen(
                     }
 
                     items(state.posts, key = { feedItemKey(state.folder.orEmpty(), it.id) }) { post ->
-                        // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/timeline/TimelineScreen.kt#TimelineScreen
-                        // not ported: alert, showFeed, TimelineScreen (the screen is this file; only the post row is changed)
-                        val mutedWord = remember(post, mutedWords) {
-                            mutedWordIn(
-                                mutedWords,
-                                listOfNotNull(
-                                    post.text, post.quoted?.text, post.card?.title, post.card?.description,
-                                    post.authorName, post.authorHandle, post.relatedHandle
-                                ) + post.links
+                        // Posts arrive and merge while the list is on
+                        // screen. Animating placement means a card slides
+                        // into its row instead of teleporting.
+                        val row = Modifier.animateItem()
+                        MutedPost(post, mutedWords, revealed, onReveal = { revealed = revealed + it }, modifier = row) {
+                            PostCard(
+                                post = post,
+                                // Unknown until the file is read, and unknown
+                                // means read: a border flashed on every card for
+                                // one frame at launch would be worse than none.
+                                unread = marksReady && post.id !in readIds,
+                                // Dimmed once read (point 82), on Home, a folder, Liked and Archived alike.
+                                read = marksReady && post.id in readIds,
+                                onClick = { onOpenPost(post) },
+                                onOpenProfile = onOpenFeed,
+                                onOpenUser = { name -> RedditLink.userUrl(name)?.let(uriHandler::openUri) },
+                                onOpenLink = { uriHandler.openUri(it) },
+                                onDownload = { downloader.download(it, post.authorHandle, post.permalink) },
+                                showStats = settings.showCounts,
+                                onOpenMedia = { index -> viewing = post to index },
+                                modifier = row
                             )
                         }
-                        if (mutedWord != null && post.id !in revealed) {
-                            Box(Modifier.animateItem()) {
-                                FoldedPost(mutedWord, onShow = { revealed = revealed + post.id })
-                            }
-                            return@items
-                        }
-                        PostCard(
-                            post = post,
-                            // Unknown until the file is read, and unknown
-                            // means read: a border flashed on every card for
-                            // one frame at launch would be worse than none.
-                            unread = marksReady && post.id !in readIds,
-                            // Dimmed once read (point 82), on Home, a folder, Liked and Archived alike.
-                            read = marksReady && post.id in readIds,
-                            onClick = { onOpenPost(post) },
-                            onOpenProfile = onOpenFeed,
-                            onOpenUser = { name -> RedditLink.userUrl(name)?.let(uriHandler::openUri) },
-                            onOpenLink = { uriHandler.openUri(it) },
-                            onDownload = { downloader.download(it, post.authorHandle, post.permalink) },
-                            showStats = settings.showCounts,
-                            onOpenMedia = { index -> viewing = post to index },
-                            // Posts arrive and merge while the list is on
-                            // screen. Animating placement means a card slides
-                            // into its row instead of teleporting.
-                            modifier = Modifier.animateItem()
-                        )
                     }
 
                     item(key = "footer") {
