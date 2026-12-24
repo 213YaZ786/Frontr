@@ -1,7 +1,8 @@
 package com.frontr.app.feature.accounts
 
 import com.frontr.app.ui.component.GlassSearchField
-import com.frontr.app.ui.component.ZoneSurface
+import com.frontr.app.ui.component.ItemLeadingAvatarSize
+import com.frontr.app.ui.component.ListCapsule
 import com.frontr.app.core.link.LinkCleaner
 import com.frontr.app.ui.component.CleanLinkEffect
 import com.frontr.app.ui.component.rememberHaptics
@@ -41,7 +42,6 @@ import androidx.compose.material3.AssistChip
 import com.frontr.app.ui.component.LocalDockPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -51,7 +51,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilledTonalButton
@@ -431,89 +430,73 @@ fun AccountsScreen(
     }
 }
 
+// The two rows of Subreddits on the kit's ListCapsule, Dialer's Recents card.
+// https://raw.githubusercontent.com/213YaZ786/Dialer/main/app/src/main/java/com/yaz/dialer/feature/recents/RecentsScreen.kt#CallLine
+// not ported: callBack, CallButton (platform: Dialer's calling classes are in no other app)
 @Composable
-private fun AccountCard(
+internal fun AccountCard(
     row: AccountRow,
     onClick: () -> Unit,
     onSort: () -> Unit,
     onCountry: () -> Unit,
     onFile: (() -> Unit)?
 ) {
-    ZoneSurface(
+    ListCapsule(
         onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth(),
+        face = { Avatar(url = row.avatarUrl, name = row.name ?: row.handle, size = ItemLeadingAvatarSize) }
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Avatar(url = row.avatarUrl, name = row.name ?: row.handle, size = 44.dp)
-            Column(Modifier.weight(1f)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        row.name ?: "r/${row.handle}",
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(end = 8.dp)
-                    )
-                    Text(
-                        // Its page data marks it sensitive: none of its posts is shown, the row says why.
-                        if (row.sensitive) "Marked sensitive" else row.lastPostMillis?.let(::relativeTime) ?: "Not read yet",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                // Controls, not labels: tapping the card opens the sub,
-                // tapping a chip sets its order, country or folder.
-                FeedChoiceChips(
-                    handle = row.handle,
-                    sort = row.sort,
-                    country = row.country,
-                    onSort = onSort,
-                    onCountry = onCountry,
-                    folder = row.folder,
-                    onFile = onFile
-                )
-            }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                row.name ?: "r/${row.handle}",
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(end = 8.dp)
+            )
+            Text(
+                // Its page data marks it sensitive: none of its posts is shown, the row says why.
+                if (row.sensitive) "Marked sensitive" else row.lastPostMillis?.let(::relativeTime) ?: "Not read yet",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
+        // Controls, not labels: tapping the card opens the sub,
+        // tapping a chip sets its order, country or folder.
+        FeedChoiceChips(
+            handle = row.handle,
+            sort = row.sort,
+            country = row.country,
+            onSort = onSort,
+            onCountry = onCountry,
+            folder = row.folder,
+            onFile = onFile
+        )
     }
 }
 
 @Composable
-private fun CandidateCard(
+internal fun CandidateCard(
     handle: String,
     onOpen: () -> Unit,
     onFollow: () -> Unit,
     choices: @Composable () -> Unit
 ) {
-    ZoneSurface(
+    ListCapsule(
         onClick = onOpen,
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.secondaryContainer,
         accent = true,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth(),
+        face = { Avatar(url = null, name = handle, size = ItemLeadingAvatarSize) },
+        end = { BoldButton(onClick = onFollow, filled = true) { Text("Follow") } }
     ) {
-        Row(
-            modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Avatar(url = null, name = handle, size = 44.dp)
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "r/$handle",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                choices()
-            }
-            BoldButton(onClick = onFollow, filled = true) { Text("Follow") }
-        }
+        // The accent zone gives the text its colour.
+        Text(
+            "r/$handle",
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        choices()
     }
 }
 

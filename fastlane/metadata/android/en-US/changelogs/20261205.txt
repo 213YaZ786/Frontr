@@ -1,4 +1,5 @@
 New
+New background and community cards.
 Smoother animations and a soft fade under page titles.
 The screen stays on during a video.
 Unplugging headphones pauses it.

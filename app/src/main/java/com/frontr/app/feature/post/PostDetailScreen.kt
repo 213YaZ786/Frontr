@@ -48,6 +48,7 @@ import com.frontr.app.ui.component.HoldMenu
 import com.frontr.app.ui.component.TopActionSize
 import com.frontr.app.ui.component.rememberHaptics
 import com.frontr.app.ui.glass.ElevationTokens
+import com.frontr.app.ui.glass.LocalGlass
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -940,7 +941,7 @@ private fun CommentContent(
                             Text(
                                 " OP",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = LocalGlass.current?.headingTint ?: MaterialTheme.colorScheme.primary,
                                 maxLines = 1,
                                 softWrap = false,
                                 modifier = Modifier.semantics { contentDescription = "author of the post" }
@@ -1066,7 +1067,7 @@ private fun SectionLabel(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
+        color = LocalGlass.current?.headingTint ?: MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)
     )
 }

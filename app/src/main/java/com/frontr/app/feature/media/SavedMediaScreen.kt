@@ -43,6 +43,7 @@ import com.frontr.app.navigation.LocalReadableInset
 import com.frontr.app.ui.component.FloatingFrame
 import com.frontr.app.ui.component.FloatingTop
 import com.frontr.app.ui.component.navigationBarBottom
+import com.frontr.app.ui.glass.LocalGlass
 import com.frontr.app.ui.icon.FrontrIcons
 import org.koin.androidx.compose.koinViewModel
 
@@ -113,7 +114,7 @@ fun SavedMediaScreen(
                         pluralStringResource(R.plurals.files, state.fileCount, state.fileCount.toString()) + ", " +
                             Formatter.formatShortFileSize(context, state.totalBytes),
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = LocalGlass.current?.headingTint ?: MaterialTheme.colorScheme.primary,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp)
                     )

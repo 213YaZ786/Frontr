@@ -1,4 +1,5 @@
 Nouveautés
+Nouveau fond, fiches refaites.
 Animations plus fluides et fondu sous les titres.
 L'écran reste allumé pendant une vidéo.
 Débrancher le casque la met en pause.

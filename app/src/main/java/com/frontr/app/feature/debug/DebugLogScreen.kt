@@ -12,6 +12,7 @@ import com.frontr.app.ui.component.FloatingTop
 import com.frontr.app.ui.component.navigationBarBottom
 import com.frontr.app.ui.component.EmptyZone
 import com.frontr.app.ui.component.PageGutter
+import com.frontr.app.ui.glass.LocalGlass
 import android.os.Build
 import com.frontr.app.BuildConfig
 
@@ -134,7 +135,7 @@ fun DebugLogScreen(@Suppress("UNUSED_PARAMETER") onBack: () -> Unit) {
                     }) { Text("Save to Downloads") }
 
                     // Clear empties the log, so it reads in the error colour, last of the row.
-                    BoldButton(onClick = log::clear) { Text("Clear", color = MaterialTheme.colorScheme.error) }
+                    BoldButton(onClick = log::clear) { Text("Clear", color = LocalGlass.current?.errorTint ?: MaterialTheme.colorScheme.error) }
                 }
             }
 
