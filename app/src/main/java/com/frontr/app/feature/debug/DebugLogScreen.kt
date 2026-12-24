@@ -72,17 +72,6 @@ fun DebugLogScreen(@Suppress("UNUSED_PARAMETER") onBack: () -> Unit) {
     val snackbar = remember { SnackbarHostState() }
     val stamp = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
 
-    // A stable key per entry: an entry carries no id, so equal entries are told apart by
-    // their order of arrival (counted from the oldest), newest shown first.
-    val keyed = remember(entries) {
-        val seen = HashMap<RequestLog.Entry, Int>()
-        entries.map { entry ->
-            val n = (seen[entry] ?: 0) + 1
-            seen[entry] = n
-            "${entry.atMillis}-${entry.kind}-$n-${entry.url.hashCode()}" to entry
-        }.asReversed()
-    }
-
     // "Activity log" bare and pinned in FloatingFrame's top, as Search's title; the entries scroll under it and fade
     // out (requests.md point 74). No bar, no back arrow: the system back leaves the page.
     // Ported from https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
@@ -149,7 +138,7 @@ fun DebugLogScreen(@Suppress("UNUSED_PARAMETER") onBack: () -> Unit) {
                 }
             }
 
-                items(keyed, key = { it.first }) { (_, entry) ->
+                items(entries.asReversed(), key = { it.id }) { entry ->
                     ZoneSurface(
                         modifier = Modifier.fillMaxWidth().animateItem(),
                         shape = RoundedCornerShape(16.dp),
