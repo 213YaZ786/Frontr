@@ -73,7 +73,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import com.frontr.app.ui.component.WholeText
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -457,6 +460,7 @@ fun AccountsScreen(
  * https://raw.githubusercontent.com/213YaZ786/LinkedOut/main/app/src/main/java/com/linkedout/app/feature/accounts/AccountsScreen.kt#AccountCard
  * Frontr has its chips under the name where LinkedOut has the headline, and no unread count.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AccountCard(
     row: AccountRow,
@@ -480,13 +484,16 @@ internal fun AccountCard(
             modifier = outer.fillMaxWidth(),
             face = { Avatar(url = row.avatarUrl, name = row.name ?: row.handle, size = ItemLeadingAvatarSize) }
         ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
+            // The name whole on the lines it needs, as the sister's, the time beside it or, with no room left, under it.
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                itemVerticalAlignment = Alignment.CenterVertically
+            ) {
+                WholeText(
                     row.name ?: "r/${row.handle}",
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                    style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Content),
+                    modifier = Modifier.padding(end = 8.dp)
                 )
                 Text(
                     // Its page data marks it sensitive: none of its posts is shown, the row says why.
@@ -546,12 +553,7 @@ internal fun CandidateCard(
         end = { BoldButton(onClick = onFollow, filled = true) { Text("Follow") } }
     ) {
         // The accent zone gives the text its colour.
-        Text(
-            "r/$handle",
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        WholeText("r/$handle", style = MaterialTheme.typography.titleMedium)
         choices()
     }
 }

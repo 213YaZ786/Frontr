@@ -1,16 +1,26 @@
 package com.frontr.app.screenshot
 
+import android.net.Uri
+import android.os.Looper
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.frontr.app.data.accounts.SubscriptionCodec
+import com.frontr.app.data.settings.Settings
 import com.frontr.app.data.settings.SettingsStore
 import com.frontr.app.di.appModule
 import com.frontr.app.feature.settings.SettingsScreen
+import com.frontr.app.feature.settings.SettingsViewModel
+import java.io.File
+import org.koin.androidx.compose.koinViewModel
+import org.robolectric.Shadows.shadowOf
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -76,6 +86,43 @@ class SettingsScreenshotTest : ScreenshotBase() {
 
     @Test
     fun about() = screen("settings_about", open = "About")
+
+    // Point 102: Back up and Restore, then a file with other settings than the phone's, which asks before it uses them,
+    // drawn over the real page. The file is picked by its address, as the app's own import test does:
+    // https://github.com/213YaZ786/MTGA/blob/main/app/src/test/java/com/mtga/app/feature/settings/ImportMessageTest.kt#importText
+    @Test
+    fun backup() = screen("settings_backup", open = "Backup")
+
+    @Test
+    fun backupEdge() = captureEdge("settings_backup", interact = { compose.tap("Backup") }, small200 = true) {
+        SettingsScreen(onOpenDebugLog = {}, onOpenWelcome = {}, onOpenSavedMedia = {})
+    }
+
+    private lateinit var model: SettingsViewModel
+
+    @Composable
+    private fun Restoring() {
+        model = koinViewModel()
+        SettingsScreen(onOpenDebugLog = {}, onOpenWelcome = {}, onOpenSavedMedia = {}, viewModel = model)
+    }
+
+    private fun restore() {
+        val file = File(compose.activity.cacheDir, "backup.json")
+        file.writeText(SubscriptionCodec.export(emptyList(), emptyList(), settings = Settings(pureBlack = true, glass = false)))
+        model.importAccounts(Uri.fromFile(file))
+        compose.waitUntil(10_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            model.settingsToImport.value != null
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Use this file's settings?").assertExists()
+    }
+
+    @Test
+    fun restoreDialog() = capture("settings_restore_dialog", window = true, interact = ::restore) { Restoring() }
+
+    @Test
+    fun restoreDialogEdge() = captureEdge("settings_restore_dialog", window = true, interact = ::restore, small200 = true) { Restoring() }
 
     // About at 200 % and on a 360 dp phone: its tiles, then the version and Thanks as the page's text, the page scrolled
     // to Thanks through its scroll action as Compose's testing guide scrolls to a node. ScreenshotBase's captureEdge with

@@ -6,6 +6,10 @@ import androidx.compose.ui.graphics.Color
 import com.frontr.app.ui.component.rememberHaptics
 import com.frontr.app.ui.component.BoldButton
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -68,6 +72,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import org.koin.compose.koinInject
+import com.frontr.app.ui.glass.LocalGlass
 import com.frontr.app.ui.icon.FrontrIcons
 import org.koin.androidx.compose.koinViewModel
 
@@ -294,7 +299,8 @@ private fun FolderBody(
     onFile: (AccountRow) -> Unit
 ) {
     val count = rows.count { it.folder == name }
-    val turn by animateFloatAsState(if (open) 180f else 0f, label = "chevron")
+    val motionScheme = MaterialTheme.motionScheme
+    val turn by animateFloatAsState(if (open) 180f else 0f, motionScheme.fastSpatialSpec(), label = "chevron")
     ZoneSurface(
         shape = ShapeDefaults.ExtraLarge,
         modifier = Modifier.fillMaxWidth()
@@ -329,7 +335,11 @@ private fun FolderBody(
                 )
             }
 
-            AnimatedVisibility(visible = open) {
+            AnimatedVisibility(
+                visible = open,
+                enter = expandVertically(motionScheme.defaultSpatialSpec()) + fadeIn(motionScheme.defaultEffectsSpec()),
+                exit = shrinkVertically(motionScheme.defaultSpatialSpec()) + fadeOut(motionScheme.defaultEffectsSpec())
+            ) {
                 Column(Modifier.padding(bottom = 8.dp)) {
                     if (rows.isEmpty()) {
                         Text(
@@ -351,7 +361,8 @@ private fun FolderBody(
                             // ends, and a pill's half height radius clipped the avatar at its top left corner.
                             shape = ShapeDefaults.Large,
                             color = Color.Transparent,
-                            contentColor = MaterialTheme.colorScheme.primary
+                            // The zone is clear glass: the ink read over the halos.
+                            contentColor = LocalGlass.current?.headingTint ?: MaterialTheme.colorScheme.primary
                         ) {
                             Row(
                                 modifier = Modifier

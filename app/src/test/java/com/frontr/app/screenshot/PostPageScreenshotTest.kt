@@ -9,6 +9,13 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalInspectionMode
+import android.content.Intent
+import com.frontr.app.core.link.SignedPackages
+import org.junit.Assert.assertEquals
+import org.robolectric.Shadows.shadowOf
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -208,6 +215,39 @@ class PostPageScreenshotTest : ScreenshotBase() {
 
     @Test
     fun commentMenu() = capture("post_page_comment_menu", interact = ::holdComment, window = true) { Page(ready(lines)) }
+
+    // Point 99: the same with Language there, a debug sister signed as this app is: Translate after Share, the comment's
+    // words sent to it. Installed as OurReadersCheckTest does:
+    // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/test/java/com/frontr/app/core/link/OurReadersCheckTest.kt#OurReadersCheckTest
+    private fun installLanguage() {
+        SignedPackages.signThisApp(compose.activity, SignedPackages.OURS)
+        SignedPackages.install("com.yaz.language.debug", SignedPackages.OURS)
+        SignedPackages.addProcessText("com.yaz.language.debug")
+    }
+
+    @Test
+    fun commentTranslate() {
+        installLanguage()
+        capture("post_page_comment_translate", interact = {
+            holdComment()
+            compose.onNodeWithText("Translate").performClick()
+            repeat(30) { compose.mainClock.advanceTimeByFrame() }
+            compose.waitForIdle()
+            val sent = shadowOf(compose.activity.application).nextStartedActivity
+            assertEquals(Intent.ACTION_PROCESS_TEXT, sent.action)
+            assertEquals("Same here. Did the gesture bar change as well?", sent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT).toString())
+            holdComment()
+        }, window = true, phoneOnly = true) { Page(ready(lines)) }
+    }
+
+    @Test
+    fun commentTranslateEdge() {
+        installLanguage()
+        captureEdge("post_page_comment_translate", interact = {
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Same here. Did the gesture bar change as well?"))
+            holdComment()
+        }, window = true, small200 = true) { Page(ready(lines)) }
+    }
 
     // Point 83: Find in comments open, "battery" typed and Next tapped once: seven comments hold it, the second is the one
     // found (marked in the accent), the others in the app's own marks; then a word no comment holds, "No match".

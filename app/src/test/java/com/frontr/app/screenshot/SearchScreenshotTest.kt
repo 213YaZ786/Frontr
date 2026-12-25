@@ -123,7 +123,7 @@ class SearchScreenshotTest : ScreenshotBase() {
     private val arabicQueries = listOf("أندرويد ١٧ تجريبي", "غرافين", "كيف أثبت تطبيقا دون متجر بلاي وأبقيه محدثا", "بطارية")
 
     @Composable
-    private fun Recent(queries: List<String>) {
+    private fun Recent(queries: List<String>, author: String? = null) {
         SearchContent(
             state = SearchUiState(query = "", loaded = true, savedCount = 1_204, results = emptyList()),
             typed = "",
@@ -133,9 +133,19 @@ class SearchScreenshotTest : ScreenshotBase() {
             onOpenFeed = {},
             onDownload = { _, _ -> },
             focusRequest = false,
-            recentSearchQueries = queries
+            recentSearchQueries = queries,
+            author = author
         )
     }
+
+    // Point 101: Search opened from a community, its field naming it, over the same recent searches; the longest name
+    // Reddit allows at 200 % and on the narrowest phones. Bluesky's ProfileSearchScreen gives its field the same words:
+    // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/screens/Profile/ProfileSearch.tsx#ProfileSearchScreen
+    @Test
+    fun community() = capture("search_community", interact = ::settle) { Recent(recentSearchQueries, "Android") }
+
+    @Test
+    fun communityEdge() = captureEdge("search_community", interact = ::settle, small200 = true) { Recent(recentSearchQueries, "explainlikeimfive2026") }
 
     @Test
     fun recent() = capture("search_recent", interact = ::settle) { Recent(recentSearchQueries) }

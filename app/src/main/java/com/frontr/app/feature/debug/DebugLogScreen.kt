@@ -70,6 +70,7 @@ fun DebugLogScreen(@Suppress("UNUSED_PARAMETER") onBack: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
+    val motion = MaterialTheme.motionScheme
     val snackbar = remember { SnackbarHostState() }
     val stamp = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
 
@@ -141,7 +142,8 @@ fun DebugLogScreen(@Suppress("UNUSED_PARAMETER") onBack: () -> Unit) {
 
                 items(entries.asReversed(), key = { it.id }) { entry ->
                     ZoneSurface(
-                        modifier = Modifier.fillMaxWidth().animateItem(),
+                        modifier = Modifier.fillMaxWidth()
+                            .animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec()),
                         shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.surfaceContainer
                     ) {

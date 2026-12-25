@@ -1,0 +1,56 @@
+# Findings of the common picture check accepted here, one line each: rule | picture prefix | element prefix | reason
+gutter | * | Banner | a community's banner runs edge to edge, as on Reddit
+ground | community_media | no text, no role | the community's banner runs edge to edge, as on Reddit
+ground | community_posts | no text, no role | the community's banner runs edge to edge, as on Reddit
+ground | community_search_action | no text, no role | the community's banner runs edge to edge, as on Reddit
+ground | popular_media | no text, no role | the community's banner runs edge to edge, as on Reddit
+ground | sub_page_home | no text, no role | the community's banner runs edge to edge, as on Reddit
+ground | error_panel | no text, no role | the community's banner runs edge to edge, as on Reddit
+ground | user_page | no text, no role | the user's banner runs edge to edge, as on Reddit
+target | * | u/ | a name in a line of text, its tap kept exact: widened, it takes the community's above it or the comment's fold
+cut | * | u/ | a post's author line stays on one line, as Bluesky's PostMeta
+cut | * | @ | a quote's author line stays on one line, as Bluesky's PostMeta
+cut | post_card_arabic_quote | معرض الخط العربي | a quote's author line stays on one line, as Bluesky's PostMeta
+cut | post_card_arabic_quote | افتتاح مكتبة جديدة | a quote's author line stays on one line, as Bluesky's PostMeta
+cut | post_card_arabic_quote | Read this before the we | the card goes on past the end of the window, a scroll shows it
+cut | spoiler_card_closed | Release notes for the la | the card goes on past the end of the window, a scroll shows it
+word | search_community_edge_small200 | Search r/explainlikeimfi | Reddit's longest name, wider than the narrowest phone at 200 %: broken, never cut
+contrast | community_media | Photo | the test's flat colour stands for the photo, no ink on it
+# Drafts drawn in their test before a choice, never the app's page
+contrast | media_files | * | a draft drawn in its test, not the app's page
+contrast | hide_read_menu | * | a draft drawn in its test, not the app's page
+gutter | hide_read_menu | * | a draft drawn in its test, not the app's page
+ground | hide_read_menu | * | a draft drawn in its test, not the app's page
+cut | hide_read_menu_draft | * | a draft drawn in its test, not the app's page
+contrast | accounts_menu_draft | * | a draft drawn in its test, not the app's page
+cut | accounts_menu_draft | * | a draft drawn in its test, not the app's page
+ground | accounts_menu_draft | * | a draft drawn in its test, not the app's page
+gutter | accounts_menu_draft | * | a draft drawn in its test, not the app's page
+cut | accounts_top_draft | * | a draft drawn in its test, not the app's page
+cut | accounts_typed_draft | * | a draft drawn in its test, not the app's page
+contrast | dock_glass_draft | * | a draft drawn in its test, not the app's page
+cut | dock_glass_draft | * | a draft drawn in its test, not the app's page
+ground | empty_views_sub_page_draft | * | a draft drawn in its test, not the app's page
+cut | folders_add_centre_draft | * | a draft drawn in its test, not the app's page
+word | folders_add_centre_draft | * | a draft drawn in its test, not the app's page
+cut | folders_floating_add_draft | * | a draft drawn in its test, not the app's page
+word | folders_floating_add_draft | * | a draft drawn in its test, not the app's page
+ground | folders_menu_draft | * | a draft drawn in its test, not the app's page
+cut | home_top_alert_draft | * | a draft drawn in its test, not the app's page
+cut | home_top_draft | * | a draft drawn in its test, not the app's page
+contrast | home_top_menu_draft | * | a draft drawn in its test, not the app's page
+cut | home_top_menu_draft | * | a draft drawn in its test, not the app's page
+ground | home_top_menu_draft | * | a draft drawn in its test, not the app's page
+gutter | home_top_menu_draft | * | a draft drawn in its test, not the app's page
+cut | home_top_pull_draft | * | a draft drawn in its test, not the app's page
+cut | muted_words_dialog_draft | * | a draft drawn in its test, not the app's page
+ground | muted_words_duration_draft | * | a draft drawn in its test, not the app's page
+cut | pull_dots | * | a draft drawn in its test, not the app's page
+cut | pull_original_draft | * | a draft drawn in its test, not the app's page
+ground | sub_header | * | a draft drawn in its test, not the app's page
+cut | sub_header_long_draft | * | a draft drawn in its test, not the app's page
+ground | sub_pull_draft | * | a draft drawn in its test, not the app's page
+cut | text_size_cards_draft | * | a draft drawn in its test, not the app's page
+word | text_size_small_draft | * | a draft drawn in its test, not the app's page
+ground | welcome_guide_media_menu_draft | * | a draft drawn in its test, not the app's page
+gutter | welcome_guide_media_menu_draft | * | a draft drawn in its test, not the app's page

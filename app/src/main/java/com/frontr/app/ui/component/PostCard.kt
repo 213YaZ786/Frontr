@@ -35,6 +35,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
@@ -65,6 +66,7 @@ import com.frontr.app.core.model.MediaType
 import com.frontr.app.core.model.Post
 import com.frontr.app.core.model.PostKind
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.frontr.app.ui.glass.LocalGlass
 import com.frontr.app.ui.icon.FrontrIcons
 import java.util.concurrent.TimeUnit
 
@@ -349,7 +351,8 @@ private fun ContentHiderActive(
     if (override) {
         // Animated.View entering FadeIn, on the theme's expressive effects spring as FeedScreen's footer.
         val entering = remember { MutableTransitionState(false).apply { targetState = true } }
-        AnimatedVisibility(visibleState = entering, enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()), modifier = style) {
+        val fade = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+        AnimatedVisibility(visibleState = entering, enter = fadeIn(fade), exit = fadeOut(fade), modifier = style) {
             Column(verticalArrangement = childContainerStyle) { children() }
         }
         return
@@ -374,8 +377,9 @@ private fun ContentHiderActive(
             modifier = Modifier.clearAndSetSemantics { contentDescription = "$labelName, hidden" }
         )
         if (!modui.noOverride) {
-            BoldButton(onClick = onPress, modifier = Modifier.semantics { contentDescription = "Show ${labelName.lowercase()}" }) {
-                Text("Show", modifier = Modifier.clearAndSetSemantics { })
+            // The name is on the word, inside the button's own click: on the kit's pane around it the button said nothing.
+            BoldButton(onClick = onPress) {
+                Text("Show", modifier = Modifier.clearAndSetSemantics { contentDescription = "Show ${labelName.lowercase()}" })
             }
         }
     }
@@ -545,6 +549,8 @@ private fun NameRow(
 
 @Composable
 internal fun ContextLine(text: String, icon: ImageVector? = null) {
+    // On the post's page it stands on the bare ground: the ink read over the halos.
+    val ink = LocalGlass.current?.headingTint ?: MaterialTheme.colorScheme.primary
     Row(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -554,13 +560,13 @@ internal fun ContextLine(text: String, icon: ImageVector? = null) {
                 it,
                 contentDescription = null,
                 modifier = Modifier.size(14.dp),
-                tint = MaterialTheme.colorScheme.primary
+                tint = ink
             )
         }
         Text(
             text,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary
+            color = ink
         )
     }
 }
@@ -627,7 +633,8 @@ internal fun MediaBlock(post: Post, onDownload: (MediaItem) -> Unit, onOpen: (In
                     val source = rememberMediaSource(post.id, index, item)
                     AsyncImage(
                         model = source.preview,
-                        contentDescription = null,
+                        // A film is named by its own label under it.
+                        contentDescription = "Photo".takeIf { item.type == MediaType.PHOTO },
                         contentScale = ContentScale.FillWidth,
                         modifier = Modifier.fillMaxWidth().aspectRatio(ratio)
                     )

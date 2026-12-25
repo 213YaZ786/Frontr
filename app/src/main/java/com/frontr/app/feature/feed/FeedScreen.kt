@@ -39,6 +39,16 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import com.frontr.app.ui.component.ButtonGap
+import com.frontr.app.ui.component.PageGutter
+import com.frontr.app.ui.component.mediaGridColumns
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -109,10 +119,13 @@ fun FeedScreen(
     onBack: () -> Unit,
     onOpenPost: (Post) -> Unit,
     onOpenFeed: (String) -> Unit,
+    /** Search in this community alone, given its name in Reddit's spelling. */
+    onOpenSearch: (String) -> Unit = {},
     viewModel: FeedViewModel = koinViewModel()
 ) {
     val state by viewModel.state.collectAsState()
     val haptics = rememberHaptics()
+    val motion = MaterialTheme.motionScheme
     var confirmUnfollow by remember { mutableStateOf(false) }
     if (confirmUnfollow) {
         ConfirmUnfollow(
@@ -141,6 +154,8 @@ fun FeedScreen(
     // Post id, attachments, start index. The id is what lets the viewer find
     // a saved copy, and it is empty for the avatar, which belongs to no post.
     var viewing by remember { mutableStateOf<Triple<String, List<MediaItem>, Int>?>(null) }
+    // Posts or Media, for as long as the page is open.
+    var showMedia by rememberSaveable { mutableStateOf(false) }
 
     // A user's page (RedditLink.userKey) is this screen on the user's key: u/ handle, no Follow, comments among the posts.
     val user = RedditLink.userOfKey(handle)
@@ -164,7 +179,14 @@ fun FeedScreen(
             onDownload = {
                 downloader.download(it, handle, feed?.posts?.firstOrNull { post -> post.id == postId }?.permalink)
             },
-            onDismiss = { viewing = null }
+            onDismiss = { viewing = null },
+            // From the grid the post itself is not on screen, so the viewer leads to it, as Saved media does.
+            onOpenPost = feed?.posts?.firstOrNull { it.id == postId }?.takeIf { showMedia }?.let { post ->
+                {
+                    viewing = null
+                    onOpenPost(post)
+                }
+            }
         )
     }
 
@@ -174,14 +196,23 @@ fun FeedScreen(
     val canMore = state.canLoadMore
     val pagingFailed = state.pagingFailed
     val loadingMore = state.loadingMore
+    val medias = remember(shown, mutedWords, revealed, settings.showSensitive) {
+        mediaItemsFromChains(shown, mutedWords, revealed, settings.showSensitive)
+    }
+    val columns = mediaGridColumns(
+        with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } - LocalReadableInset.current * 2
+    )
 
-    val shouldLoadMore by remember(shown.size) {
+    // In the grid the end is counted in its rows. A page that brings no media does not ask for the next one by itself:
+    // a community of words alone would be read to its end for an empty grid. The footer's button goes on.
+    val rows = if (showMedia) (medias.size + columns - 1) / columns else shown.size
+    val shouldLoadMore by remember(rows) {
         derivedStateOf {
             val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            shown.isNotEmpty() && last >= shown.size - 5
+            rows > 0 && last >= rows - 5
         }
     }
-    LaunchedEffect(shouldLoadMore, canMore, pagingFailed) {
+    LaunchedEffect(shouldLoadMore, canMore, pagingFailed, showMedia, medias.size.takeIf { showMedia }) {
         if (shouldLoadMore) viewModel.loadMore()
     }
 
@@ -206,7 +237,7 @@ fun FeedScreen(
             listState = listState,
             posts = shown,
             keyOf = { it.id },
-            paused = viewing != null
+            paused = viewing != null || showMedia
         )
         // Every load (the first one, a retry, the pull) shows the app's mark falling over the list, nothing counted.
         // https://github.com/213YaZ786/MTGA/blob/main/app/src/main/java/com/mtga/app/feature/feed/FeedScreen.kt#FeedScreen
@@ -275,7 +306,8 @@ fun FeedScreen(
                     },
                     onAddToHome = if (user == null && canPin) {
                         { scope.launch { requestPinShortcut(context, subreddit, communityIcon(context, feed?.avatarUrl)) } }
-                    } else null
+                    } else null,
+                    onOpenSearch = { onOpenSearch(subreddit) }
                 )
             }
 
@@ -285,7 +317,7 @@ fun FeedScreen(
                 item(key = "error") {
                     ErrorPanel(
                         modifier = (if (shown.isEmpty()) Modifier.fillParentMaxHeight(0.5f) else Modifier)
-                            .padding(horizontal = readable).animateItem(),
+                            .padding(horizontal = readable).animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec()),
                         error = it,
                         onRetry = viewModel::refresh
                     )
@@ -299,14 +331,36 @@ fun FeedScreen(
                     EmptyZone(
                         title = if (user != null) "No posts or comments yet" else "No posts yet",
                         message = if (user != null) "" else "Pull down to refresh",
-                        modifier = Modifier.fillParentMaxHeight(0.5f).padding(horizontal = readable).animateItem()
+                        modifier = Modifier.fillParentMaxHeight(0.5f).padding(horizontal = readable).animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec())
                     )
                 }
                 return@LazyColumn
             }
 
-            items(shown, key = { it.id }) { post ->
-                val row = Modifier.padding(horizontal = readable).animateItem()
+            // A community's page alone, Popular's too: a user's own holds comments among the posts.
+            if (user == null) item(key = "views") {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = readable + PageGutter).padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(ButtonGap, Alignment.CenterHorizontally)
+                ) {
+                    listOf("Posts" to false, "Media" to true).forEach { (label, media) ->
+                        BoldButton(onClick = { showMedia = media }, filled = showMedia == media) {
+                            Text(label, Modifier.semantics { selected = showMedia == media })
+                        }
+                    }
+                }
+            }
+
+            if (showMedia) mediaGrid(medias, columns, emptyMessage = "No media yet", padding = PaddingValues(horizontal = readable)) { item ->
+                AccountMediaTile(
+                    item,
+                    onOpenPost = { onOpenPost(item.post) },
+                    onTap = { viewing = Triple(item.post.id, item.post.media, item.mediaIndex) }
+                )
+            }
+
+            if (!showMedia) items(shown, key = { it.id }) { post ->
+                val row = Modifier.padding(horizontal = readable).animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec())
                 MutedPost(post, mutedWords, revealed, onReveal = { revealed = revealed + it }, modifier = row) {
                     if (post.kind == PostKind.REPLY) {
                         CommentCard(post, onClick = { onOpenPost(post) }, modifier = row)
@@ -345,7 +399,8 @@ fun FeedScreen(
                     else -> FeedFooter.End
                 }
                 Box(
-                    modifier = Modifier.animateItem().fillMaxWidth().padding(horizontal = readable).animateContentSize().padding(24.dp),
+                    modifier = Modifier.animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec())
+                        .fillMaxWidth().padding(horizontal = readable).animateContentSize(motion.defaultSpatialSpec()).padding(24.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     AnimatedContent(

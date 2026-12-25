@@ -166,7 +166,7 @@ class NightTextTest {
         collect("Settings")
         // Every section of Settings, opened from its row, then the pages its tiles reach.
         listOf(
-            "Appearance", "Media", "Reading", "Background updates", "Storage", "Subreddits", "Support", "About"
+            "Appearance", "Media", "Reading", "Background updates", "Storage", "Backup", "Support", "About"
         ).forEach { section ->
             tap(hasText(section))
             settle(1_000)

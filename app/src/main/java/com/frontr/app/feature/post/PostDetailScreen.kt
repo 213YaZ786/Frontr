@@ -14,7 +14,10 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.offset
+import com.frontr.app.ui.component.ZoneSurface
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -130,6 +133,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import com.frontr.app.core.link.ProcessTextIntentActionsHandler
 import com.frontr.app.core.link.RedditLink
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -814,7 +818,7 @@ private fun NextCommentAction(
  * A comment on the page, no card. A tap folds it, as Jerboa's commentNodeItem toggles isExpanded on a click: the
  * header stays, "u/name, +N" in place of the time (collapsedCommentsCount), the body goes in AnimatedVisibility
  * (expandVertically, shrinkVertically). A long press opens the readers' long press menu (HoldMenu, as PostActions opens
- * it on a post: menuOpen, bounds, the original hidden while open) with Copy text and Share. The text is no longer in a
+ * it on a post: menuOpen, bounds, the original hidden while open) with Copy text, Share and Translate. The text is no longer in a
  * SelectionContainer: its long press would select instead of opening the menu, whose Copy text gives the whole text.
  * Taken from Jerboa, AGPL-3.0: the fold stays under AGPL-3.0.
  * https://github.com/LemmyNet/jerboa/blob/main/app/src/main/java/com/jerboa/ui/components/comment/CommentNode.kt#commentNodeItem
@@ -841,17 +845,42 @@ private fun Comment(
     // PostActions' menuOpen and bounds: the comment's place in its window, which HoldMenu lifts the copy from.
     var menuOpen by remember { mutableStateOf(false) }
     var bounds by remember { mutableStateOf(Rect.Zero) }
+    // Looked up as the menu opens, as PostActions does for a post: Language may have been installed since the last time.
+    // https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/widget/Editor.java#ProcessTextIntentActionsHandler
+    // not ported: initializeAccessibilityActions, onInitializeMenu, performMenuItemAction, performAccessibilityAction,
+    // onInitializeAccessibilityNodeInfo, getLabel, isSupportedActivity, loadSupportedActivities, fireIntent, performAction,
+    // createProcessTextIntent, createProcessTextIntentForResolveInfo (in app/src/main/java/com/frontr/app/core/link/ProcessTextIntentActionsHandler.kt#ProcessTextIntentActionsHandler)
+    var processText by remember { mutableStateOf<ProcessTextIntentActionsHandler?>(null) }
     val folded = pluralStringResource(R.plurals.post_replies, collapsedCommentsCount, collapsedCommentsCount.toString())
     if (menuOpen) {
         HoldMenu(
             bounds = bounds,
-            actions = listOf(
+            actions = listOfNotNull(
                 HoldAction(FrontrIcons.ContentCopy, "Copy text", run = { copyText(context, post.text) }),
-                HoldAction(FrontrIcons.Share, "Share", run = { share(context, post.permalink) })
+                HoldAction(FrontrIcons.Share, "Share", run = { share(context, post.permalink) }),
+                processText?.takeIf { it.canProcessText }?.let { handler ->
+                    HoldAction(FrontrIcons.Translate, "Translate", run = { handler.performAction(post.text) })
+                }
             ),
             onDismiss = { menuOpen = false }
         ) {
-            CommentContent(post, depth, isExpanded, collapsedCommentsCount, isSubmitter, onOpenProfile, onOpenMedia, downloader, Modifier, highlight, isSearchResult, isNew)
+            // On the page a comment stands on the ground itself. Lifted over the dimmed page it takes the post card's own
+            // zone, 8 dp past its edges, so its small words are read and its text keeps its place.
+            // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/component/PostCard.kt#PostCard
+            // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui/src/commonMain/kotlin/androidx/compose/ui/layout/LayoutModifier.kt#layout
+            ZoneSurface(
+                modifier = Modifier.layout { measurable, constraints ->
+                    val extra = 8.dp.roundToPx()
+                    val placeable = measurable.measure(constraints.offset(horizontal = extra * 2, vertical = extra))
+                    layout(placeable.width - extra * 2, placeable.height - extra) { placeable.place(-extra, -extra) }
+                },
+                shape = ShapeDefaults.Large
+            ) {
+                CommentContent(
+                    post, depth, isExpanded, collapsedCommentsCount, isSubmitter, onOpenProfile, onOpenMedia, downloader,
+                    Modifier.padding(start = 8.dp, top = 8.dp, end = 8.dp), highlight, isSearchResult, isNew
+                )
+            }
         }
     }
     CommentContent(
@@ -867,6 +896,7 @@ private fun Comment(
                 onLongClickLabel = "Copy or share",
                 onLongClick = {
                     haptics.firm()
+                    processText = if (post.text.isBlank()) null else ProcessTextIntentActionsHandler(context)
                     menuOpen = true
                 },
                 onClick = toggleExpanded

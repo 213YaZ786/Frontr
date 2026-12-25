@@ -24,6 +24,9 @@ object Routes {
     const val USER_PATTERN = "user/{name}"
     const val DEBUG_LOG = "debuglog"
     const val SEARCH = "search"
+
+    /** Search limited to a community's posts (author), optional as POST_PATTERN's from. */
+    const val SEARCH_PATTERN = "search?author={author}"
     const val SAVED_MEDIA = "savedmedia"
     const val FOLDERS = "folders"
 
@@ -34,6 +37,13 @@ object Routes {
     // Ported from https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/navigation/Destinations.kt#feed
     /** A Reddit user's page; [name] is Reddit's own (letters, digits, _ and -), one path segment as it is. */
     fun user(name: String): String = "user/$name"
+
+    /**
+     * Search limited to [name]'s posts, Bluesky's ProfileSearch route with its fixed author.
+     * https://raw.githubusercontent.com/bluesky-social/social-app/main/src/screens/Profile/ProfileSearch.tsx#ProfileSearchScreen
+     * not ported: ProfileSearchScreen (in app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen)
+     */
+    fun profileSearch(name: String): String = "search?author=${Uri.encode(name)}"
 
     /**
      * [id] is the post's thing id, encoded like any value in a route, so it is

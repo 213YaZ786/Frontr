@@ -14,6 +14,8 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -91,11 +93,12 @@ import com.frontr.app.ui.component.rememberMediaPolicy
  * not ported: measureScrollMarginTop, watchScrollMarginTop, pinInitialHash (web scroll offsets and hash)
  * not ported: onPressFollow (the follow runs through onToggleFollow), onPressUnfollow (FeedScreen's Unfollow dialog asks first)
  * not ported: onRequestHide, unblockAccount, pin (moderation and account actions, a reader has no account)
- * not ported: headerStandardButtons (FollowButton is its one button)
+ * not ported: headerStandardButtons (FollowButton, Search and Add to home screen, a reader has no account for the others)
  * not ported: shouldUseProfileLightStatusBar (the status bar's icons are the app's, set in MainActivity)
  * not ported: profileBannerSafeAreaCoverHeight (web safe area, the inset is read from WindowInsets.statusBars)
  * not ported: ProfileHeaderDisplayName, ProfileHeaderHandle, StatusBarShadow (drawn inline in ProfileHeader)
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ProfileHeader(
     handle: String,
@@ -108,7 +111,9 @@ internal fun ProfileHeader(
     /** A user's page: the handle reads "u/", the icon is a user's, and there is no Follow (Frontr follows subs, not users). */
     isUser: Boolean = false,
     /** Pins the community on the phone's home screen; null where the launcher cannot. */
-    onAddToHome: (() -> Unit)? = null
+    onAddToHome: (() -> Unit)? = null,
+    /** Search in this community's posts alone. */
+    onOpenSearch: () -> Unit = {}
 ) {
     val prefix = if (isUser) "u/" else "r/"
     val hold = rememberMediaPolicy().hold
@@ -157,16 +162,18 @@ internal fun ProfileHeader(
                 }
                 // The buttons row: justify_end, px_lg 16, pt_md 8 below the banner. Left-handed ([LocalLeftHanded]) it sits
                 // right after the icon, which stays, with Follow first, as the kit's rows trade their ends.
+                // Past the icon's ring only, and the round actions on their own line when a big text leaves them no room.
                 val oneHandedMode = if (LocalLeftHanded.current) OneHandedMode.START else OneHandedMode.END
-                if (!isUser) Row(
+                if (!isUser) FlowRow(
                     Modifier.align(if (oneHandedMode == OneHandedMode.START) Alignment.TopStart else Alignment.TopEnd)
                         .padding(
                             top = ProfileBannerHeight + 8.dp,
-                            start = if (oneHandedMode == OneHandedMode.START) AvatarLeft + AvatarSize + AvatarRing * 2 + 8.dp + readable else 0.dp,
+                            start = AvatarLeft + AvatarSize + AvatarRing * 2 + 8.dp + readable,
                             end = 16.dp + readable
                         ),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, if (oneHandedMode == OneHandedMode.START) Alignment.Start else Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically
                 ) {
                     if (oneHandedMode == OneHandedMode.START) FollowButton(following = isFollowing, onClick = onToggleFollow)
                     // Add to home screen (point 83), before Follow; only where the launcher can pin a shortcut.
@@ -175,6 +182,7 @@ internal fun ProfileHeader(
                             Icon(FrontrIcons.AddToHomeScreen, contentDescription = "Add to home screen")
                         }
                     }
+                    BoldIconButton(onClick = onOpenSearch) { Icon(FrontrIcons.Search, contentDescription = "Search") }
                     if (oneHandedMode == OneHandedMode.END) FollowButton(following = isFollowing, onClick = onToggleFollow)
                 }
             }
@@ -298,7 +306,7 @@ private fun FollowButton(following: Boolean, onClick: () -> Unit) {
             targetState = following,
             transitionSpec = {
                 (fadeIn(motionScheme.defaultEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec()))
-                    .using(SizeTransform(clip = false))
+                    .using(SizeTransform(clip = false, sizeAnimationSpec = { _, _ -> motionScheme.defaultSpatialSpec() }))
             },
             label = "followLabel"
         ) { isFollowing ->

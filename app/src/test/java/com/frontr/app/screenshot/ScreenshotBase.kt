@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onRoot
 import android.os.SystemClock
 import com.frontr.app.navigation.ReadableScroll
 import com.frontr.app.FrontrSurface
+import com.frontr.app.ui.checkScreen
 import com.frontr.app.data.settings.Settings
 import com.frontr.app.data.settings.ThemeMode
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
@@ -96,9 +97,10 @@ abstract class ScreenshotBase {
         interact: () -> Unit = {},
         window: Boolean = false,
         plain: Boolean = false,
+        phoneOnly: Boolean = false,
         body: @Composable () -> Unit
     ) {
-        (if (plain) devices.take(1) else devices).forEach { (device, qualifiers) ->
+        (if (plain || phoneOnly) devices.take(1) else devices).forEach { (device, qualifiers) ->
             RuntimeEnvironment.setQualifiers(qualifiers)
             listOf(false, true).forEach { night ->
                 // The activity keeps the saved state of the screen drawn before (a section opened, a scroll): a key per
@@ -125,6 +127,7 @@ abstract class ScreenshotBase {
                 } else {
                     compose.onRoot().captureRoboImage(path, roborazziOptions = options)
                 }
+                checkScreen(path)
             }
         }
     }
@@ -134,13 +137,22 @@ abstract class ScreenshotBase {
     // https://github.com/takahirom/roborazzi/blob/main/roborazzi-compose/src/main/java/com/github/takahirom/roborazzi/RoborazziCompose.kt#captureRoboImage
     // and the device by qualifiers, as captureMultiDevice
     // https://github.com/android/nowinandroid/blob/main/core/screenshot-testing/src/main/kotlin/com/google/samples/apps/nowinandroid/core/testing/util/ScreenshotHelper.kt#captureMultiDevice
-    protected fun captureEdge(name: String, interact: () -> Unit = {}, body: @Composable () -> Unit) {
+    // [window] as in [capture], for what is drawn in a window of its own. [small200] adds the narrowest phone, 320 dp, at
+    // 200 % text.
+    protected fun captureEdge(
+        name: String,
+        interact: () -> Unit = {},
+        window: Boolean = false,
+        small200: Boolean = false,
+        body: @Composable () -> Unit
+    ) {
         val savedQualifiers = RuntimeEnvironment.getQualifiers()
         val savedFontScale = RuntimeEnvironment.getFontScale()
         try {
-            listOf(
+            listOfNotNull(
                 Triple("font200", "w411dp-h914dp-420dpi", 2f),
-                Triple("narrow", "w360dp-h760dp-xhdpi", 1f)
+                Triple("narrow", "w360dp-h760dp-xhdpi", 1f),
+                if (small200) Triple("small200", "w320dp-h640dp-xhdpi", 2f) else null
             ).forEach { (edge, qualifiers, fontScale) ->
                 RuntimeEnvironment.setQualifiers(qualifiers)
                 RuntimeEnvironment.setFontScale(fontScale)
@@ -156,7 +168,9 @@ abstract class ScreenshotBase {
                 }
                 compose.waitForIdle()
                 interact()
-                compose.onRoot().captureRoboImage("src/test/screenshots/${name}_edge_${edge}.png", roborazziOptions = options)
+                val path = "src/test/screenshots/${name}_edge_${edge}.png"
+                if (window) captureScreenRoboImage(path, roborazziOptions = options) else compose.onRoot().captureRoboImage(path, roborazziOptions = options)
+                checkScreen(path)
             }
         } finally {
             RuntimeEnvironment.setQualifiers(savedQualifiers)

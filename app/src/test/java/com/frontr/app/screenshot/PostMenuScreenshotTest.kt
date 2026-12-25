@@ -14,9 +14,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import android.content.Intent
+import com.frontr.app.core.link.SignedPackages
+import org.junit.Assert.assertEquals
+import org.robolectric.Shadows.shadowOf
 import com.frontr.app.core.model.MediaItem
 import com.frontr.app.core.model.MediaType
 import com.frontr.app.core.model.Post
@@ -124,6 +129,36 @@ class PostMenuScreenshotTest : ScreenshotBase() {
 
     @Test
     fun menu() = capture("post_menu", interact = ::holdPost, window = true) { Home() }
+
+    // Point 99: Language there, as a debug sister signed as this app is: a post offers Translate after Copy link, and
+    // its words reach Language. Installed as OurReadersCheckTest does:
+    // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/test/java/com/frontr/app/core/link/OurReadersCheckTest.kt#OurReadersCheckTest
+    private fun installLanguage() {
+        SignedPackages.signThisApp(compose.activity, SignedPackages.OURS)
+        SignedPackages.install("com.yaz.language.debug", SignedPackages.OURS)
+        SignedPackages.addProcessText("com.yaz.language.debug")
+    }
+
+    @Test
+    fun translate() {
+        installLanguage()
+        capture("post_menu_translate", interact = {
+            holdPost()
+            compose.onNodeWithText("Translate").performClick()
+            repeat(30) { compose.mainClock.advanceTimeByFrame() }
+            compose.waitForIdle()
+            val sent = shadowOf(compose.activity.application).nextStartedActivity
+            assertEquals(Intent.ACTION_PROCESS_TEXT, sent.action)
+            assertEquals(first.text, sent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT).toString())
+            holdPost()
+        }, window = true, phoneOnly = true) { Home() }
+    }
+
+    @Test
+    fun translateEdge() {
+        installLanguage()
+        captureEdge("post_menu_translate", interact = ::holdPost, window = true, small200 = true) { Home() }
+    }
 
     // ScreenshotBase's captureEdge at 200 % text, the window captured since the menu is a Dialog.
     @Test

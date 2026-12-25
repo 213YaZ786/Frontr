@@ -108,7 +108,7 @@ class FirstFrameTest : ScreenshotBase() {
     @Test
     fun settings() {
         firstFrame { SettingsScreen(onOpenDebugLog = {}, onOpenWelcome = {}, onOpenSavedMedia = {}) }
-        val sections = listOf("Appearance", "Media", "Reading", "Background updates", "Storage", "Subreddits", "Support", "About")
+        val sections = listOf("Appearance", "Media", "Reading", "Background updates", "Storage", "Backup", "Support", "About")
             .map { hasText(it) }
         check("settings", listOf(hasText("Settings") and SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)), sections)
     }

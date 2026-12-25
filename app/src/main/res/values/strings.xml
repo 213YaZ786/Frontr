@@ -8,6 +8,10 @@
         <item quantity="one">%1$d word</item>
         <item quantity="other">%1$d words</item>
     </plurals>
+    <plurals name="posts_count">
+        <item quantity="one">%1$d post</item>
+        <item quantity="other">%1$d posts</item>
+    </plurals>
     <plurals name="files">
         <item quantity="one">%1$s file</item>
         <item quantity="other">%1$s files</item>

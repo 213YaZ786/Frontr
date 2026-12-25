@@ -2,6 +2,7 @@ package com.frontr.app.feature.search
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.frontr.app.core.model.PopularCountry
 import com.frontr.app.core.model.Post
 import com.frontr.app.data.cache.FeedCache
 import com.frontr.app.data.settings.SettingsStore
@@ -28,9 +29,16 @@ data class SearchUiState(
  * Searches the posts saved on this phone. Works offline and sends nothing
  * anywhere. Every word typed must appear, in any order, in the text, the
  * author's name or handle, or the quoted post.
+ *
+ * With an [author] only that community's own posts are searched and counted, Bluesky's fixedParams, kept apart from
+ * what is typed.
  */
 @OptIn(FlowPreview::class)
-class SearchViewModel(private val cache: FeedCache, private val settingsStore: SettingsStore) : ViewModel() {
+class SearchViewModel(
+    private val cache: FeedCache,
+    private val settingsStore: SettingsStore,
+    private val author: String? = null
+) : ViewModel() {
 
     /**
      * The recent searches, the newest first, kept in the app's own settings file and never sent anywhere: Now in
@@ -81,7 +89,15 @@ class SearchViewModel(private val cache: FeedCache, private val settingsStore: S
     val typed: StateFlow<String> = query
 
     init {
-        viewModelScope.launch { posts.value = cache.allPosts() }
+        viewModelScope.launch {
+            // Popular's posts are other communities': the ones its page holds are its own.
+            val popular = if (author.equals(PopularCountry.FEED, ignoreCase = true)) {
+                cache.read(PopularCountry.FEED)?.posts.orEmpty().mapTo(HashSet()) { it.id }
+            } else null
+            posts.value = cache.allPosts().filter {
+                if (popular != null) it.id in popular else author == null || it.authorHandle.equals(author, ignoreCase = true)
+            }
+        }
     }
 
     fun setQuery(value: String) {

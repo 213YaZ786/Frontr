@@ -1,6 +1,10 @@
 package com.frontr.app.core.link
 
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
@@ -58,6 +62,32 @@ object SignedPackages {
     /** Grants this app the door of Store's [storePackage], as Android does once both are installed. */
     fun grantDoor(storePackage: String) {
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions("$storePackage.permission.DOOR")
+    }
+
+    /**
+     * Gives [packageName] an activity for the selected text, as an app's manifest declares one:
+     * https://developer.android.com/reference/android/content/Intent#ACTION_PROCESS_TEXT
+     */
+    fun addProcessText(packageName: String, exported: Boolean = true, permission: String? = null): ComponentName {
+        val component = ComponentName(packageName, "$packageName.ProcessTextActivity")
+        val shadow = shadowOf(RuntimeEnvironment.getApplication().packageManager)
+        shadow.addOrUpdateActivity(
+            ActivityInfo().apply {
+                this.packageName = packageName
+                name = component.className
+                this.exported = exported
+                this.permission = permission
+                applicationInfo = ApplicationInfo().apply { this.packageName = packageName }
+            }
+        )
+        shadow.addIntentFilterForActivity(
+            component,
+            IntentFilter(Intent.ACTION_PROCESS_TEXT).apply {
+                addCategory(Intent.CATEGORY_DEFAULT)
+                addDataType("text/plain")
+            }
+        )
+        return component
     }
 }
 

@@ -109,7 +109,7 @@ private enum class OpenDialog { NONE, THEME, TEXT_SIZE, KEEP, FREQUENCY, CLEAR, 
 /**
  * The groups of settings: one page after another on a phone, a list and the chosen one's page on a wide window.
  * Ported from MTGA's SECTIONS (LinkedOut's commit 6f8bbce took them from there), with Frontr's own groups: "Your list"
- * is Subreddits here, and Privacy (LinkedOut's browsing data) has no counterpart.
+ * is Backup here, and Privacy (LinkedOut's browsing data) has no counterpart.
  * https://github.com/213YaZ786/MTGA/blob/main/app/src/main/java/com/mtga/app/feature/settings/SettingsScreen.kt#SECTIONS
  */
 private val APPEARANCE = SettingsSection("appearance", "Appearance", SettingsIcons.Palette)
@@ -117,10 +117,10 @@ private val MEDIA = SettingsSection("media", "Media", SettingsIcons.Image)
 private val READING = SettingsSection("reading", "Reading", FrontrIcons.Comment)
 private val BACKGROUND = SettingsSection("background", "Background updates", FrontrIcons.Refresh)
 private val STORAGE = SettingsSection("storage", "Storage", FrontrIcons.Folder)
-private val SUBREDDITS = SettingsSection("list", "Subreddits", FrontrIcons.Person)
+private val BACKUP = SettingsSection("list", "Backup", FrontrIcons.Person)
 private val SUPPORT = SettingsSection("support", "Support", SettingsIcons.Warning)
 private val ABOUT = SettingsSection("about", "About", FrontrIcons.Info)
-private val SECTIONS = listOf(APPEARANCE, MEDIA, READING, BACKGROUND, STORAGE, SUBREDDITS, SUPPORT, ABOUT)
+private val SECTIONS = listOf(APPEARANCE, MEDIA, READING, BACKGROUND, STORAGE, BACKUP, SUPPORT, ABOUT)
 
 // Reading's switch, a function of its own: SettingsScreen is already at the limit of what Robolectric's
 // instrumentation can rewrite. Its tile is built as the switches in SettingsScreen's own map.
@@ -237,7 +237,7 @@ private fun keepLabel(days: Int): String = when (days) {
  * The kit's UpdateSourceRow is a ListItem row, which does not fit a grid of tiles, so its logic is ported into the tile here.
  * Every setting the former list of rows offered is a tile: appearance, media (Wi-Fi only, saving, playback), start tab,
  * Reddit links, background checks, notifications, keeping posts, saved posts, saved media, cached images, the
- * subreddits file, the activity log, updates and the about lines.
+ * backup file, the activity log, updates and the about lines.
  * The top row folds away going down and returns going up (the user, 2026-11-21), Material 3's enterAlwaysScrollBehavior
  * (https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt),
  * called as MTGA's SettingsScreen does: its nestedScrollConnection on a Box around the frame, its state.heightOffset
@@ -542,16 +542,16 @@ fun SettingsScreen(
                 onClick = viewModel::clearImageCache
             )
         ),
-        SUBREDDITS to listOf(
+        BACKUP to listOf(
             SettingsActionTile(
-                id = "export", name = "Export", title = "Export subreddits", icon = SettingsIcons.Upload,
-                value = "To a file", summary = "Subreddits and folders, to a file",
-                onClick = { exporter.launch("frontr-subreddits.json") }
+                id = "export", name = "Back up", title = "Back up", icon = SettingsIcons.Upload,
+                value = "To a file", summary = "Subreddits, likes, muted words and settings",
+                onClick = { exporter.launch("frontr-backup.json") }
             ),
             SettingsActionTile(
-                id = "import", name = "Import", title = "Import subreddits", icon = FrontrIcons.Download,
+                id = "import", name = "Restore", title = "Restore", icon = FrontrIcons.Download,
                 value = "From a file",
-                summary = "A Frontr export, names or reddit.com links",
+                summary = "A Frontr file, names or reddit.com links",
                 onClick = { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
             )
         ),
@@ -737,6 +737,30 @@ fun SettingsScreen(
         )
         OpenDialog.NONE -> Unit
     }
+    RestoreDialog(viewModel)
+}
+
+/**
+ * A file's settings are used on a yes alone, everything else of it is already in. "Clear saved posts?"'s dialog, in a
+ * function of its own for the reason keepPlaceTile gives.
+ * https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#L718-L732
+ */
+@Composable
+private fun RestoreDialog(viewModel: SettingsViewModel) {
+    val settingsToImport by viewModel.settingsToImport.collectAsState()
+    if (settingsToImport == null) return
+    ZoneAlertDialog(
+        onDismissRequest = viewModel::keepSettings,
+        // Drops touches while another app's window covers the dialog, as ZoneDialog's WebViewBlockActivity port.
+        refuseObscuredTaps = true,
+        title = { Text("Use this file's settings?") },
+        confirmButton = {
+            BoldButton(filled = true, onClick = viewModel::importSettings) { Text("Use them") }
+        },
+        dismissButton = {
+            QuietButton(onClick = viewModel::keepSettings) { Text("Keep mine") }
+        }
+    )
 }
 
 /**

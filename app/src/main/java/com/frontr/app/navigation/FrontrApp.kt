@@ -186,13 +186,13 @@ private fun FrontrNavHost(navController: NavHostController) {
             // dismissed by the gesture keeps moving the way it started rather
             // than jumping into a different animation halfway.
             enterTransition = {
-                scaleIn(initialScale = 0.94f, animationSpec = motionScheme.defaultSpatialSpec()) +
+                scaleIn(initialScale = 0.92f, animationSpec = motionScheme.defaultSpatialSpec()) +
                     fadeIn(animationSpec = motionScheme.defaultEffectsSpec())
             },
             exitTransition = { fadeOut(animationSpec = motionScheme.defaultEffectsSpec()) },
             popEnterTransition = { fadeIn(animationSpec = motionScheme.defaultEffectsSpec()) },
             popExitTransition = {
-                scaleOut(targetScale = 0.94f, animationSpec = motionScheme.defaultSpatialSpec()) +
+                scaleOut(targetScale = 0.92f, animationSpec = motionScheme.defaultSpatialSpec()) +
                     fadeOut(animationSpec = motionScheme.defaultEffectsSpec())
             },
             modifier = Modifier
@@ -218,11 +218,21 @@ private fun FrontrNavHost(navController: NavHostController) {
                 )
                 }
             }
-            composable(Routes.SEARCH) {
+            composable(
+                route = Routes.SEARCH_PATTERN,
+                arguments = listOf(
+                    navArgument("author") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    }
+                )
+            ) { entry ->
                 CompositionLocalProvider(LocalNavAnimatedScope provides this) {
                 ReadableScroll {
                     SearchScreen(
                         onBack = { navController.popBackStack() },
+                        author = entry.arguments?.getString("author"),
                         onOpenPost = { post -> navController.navigate(Routes.post(post.id, post.cacheOwner())) },
                         onOpenFeed = { handle -> navController.navigate(Routes.feed(handle)) }
                     )
@@ -246,7 +256,8 @@ private fun FrontrNavHost(navController: NavHostController) {
                         onOpenPost = { post ->
                             navController.navigate(Routes.post(post.id, entry.arguments?.getString("handle").orEmpty()))
                         },
-                        onOpenFeed = { handle -> navController.navigate(Routes.feed(handle)) }
+                        onOpenFeed = { handle -> navController.navigate(Routes.feed(handle)) },
+                        onOpenSearch = { name -> navController.navigate(Routes.profileSearch(name)) }
                     )
                 }
                 }
