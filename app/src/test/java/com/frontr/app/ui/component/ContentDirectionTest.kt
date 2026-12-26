@@ -1,6 +1,7 @@
 package com.frontr.app.ui.component
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -23,6 +24,7 @@ import com.frontr.app.core.model.LinkCard
 import com.frontr.app.core.model.Post
 import com.frontr.app.core.model.PostKind
 import com.frontr.app.core.model.QuotedPost
+import com.frontr.app.data.reddit.RedditParser
 import com.frontr.app.di.appModule
 import com.frontr.app.feature.post.PostPage
 import com.frontr.app.feature.post.ThreadState
@@ -129,10 +131,10 @@ class ContentDirectionTest {
 
     // Reddit's quote (RedditParser.profileComment): the thread's title in Arabic as the name, its sub as the handle.
     private val quoted = QuotedPost(
-        handle = "r/arabs",
+        handle = "r/books",
         name = "افتتاح مكتبة جديدة",
         text = "شكرا على الخبر.",
-        permalink = "https://www.reddit.com/r/arabs/comments/1arabe/"
+        permalink = "https://www.reddit.com/r/books/comments/1arabe/"
     )
 
     private val arabicQuoting = arabic.copy(id = "t3_1arabq", quoted = quoted)
@@ -247,7 +249,7 @@ class ContentDirectionTest {
     @Test
     fun aQuotesNameAndHandleTakeTheirOwnDirections() {
         card(arabicQuoting)
-        val handle = "@${quoted.handle}"
+        val handle = quoted.handle
         assertEquals(ResolvedTextDirection.Rtl, directionOf(quoted.name))
         assertEquals(ResolvedTextDirection.Ltr, directionOf(handle))
         assertTrue("the handle sits right of the name", boundsOf(handle).left >= boundsOf(quoted.name).right)
@@ -257,7 +259,7 @@ class ContentDirectionTest {
     @Test
     fun inARightToLeftLayoutAQuotesHandleFollowsItsNameOnTheLeft() {
         card(arabicQuoting, LayoutDirection.Rtl)
-        val handle = "@${quoted.handle}"
+        val handle = quoted.handle
         assertEquals(ResolvedTextDirection.Rtl, directionOf(quoted.name))
         assertEquals(ResolvedTextDirection.Ltr, directionOf(handle))
         assertTrue("the handle sits left of the name", boundsOf(handle).right <= boundsOf(quoted.name).left)
@@ -273,7 +275,7 @@ class ContentDirectionTest {
             handle = "r/arabiccalligraphyart"
         )
         card(arabicQuoting.copy(quoted = long))
-        val handle = "@${long.handle}"
+        val handle = long.handle
         val name = boundsOf(long.name)
         val row = boundsOf(handle).right - name.left
         assertEquals(0.7f * row, name.width, 2f)
@@ -288,10 +290,43 @@ class ContentDirectionTest {
     @Test
     fun aQuoteWithoutANameShowsItsHandleOnce() {
         card(arabicQuoting.copy(quoted = quoted.copy(name = "")), LayoutDirection.Rtl)
-        val handle = "@${quoted.handle}"
+        val handle = quoted.handle
         assertEquals(1, compose.onAllNodesWithText(handle, useUnmergedTree = true).fetchSemanticsNodes().size)
         assertEquals(ResolvedTextDirection.Ltr, directionOf(handle))
         assertTrue("the handle starts on the right", boundsOf(handle).right > rootWidth() / 2)
+    }
+
+    // Point 103: a quote names its sub or its author as the card's own header does, "r/name" or "u/name", in Reddit's
+    // spelling, and never with an "@": read from Reddit, or from a saved post, which keeps the sub's name alone.
+    // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/component/PostCard.kt#NameRow
+    @Test
+    fun aQuoteIsNamedAsTheCardsOwnHeader() {
+        val page = """<shreddit-profile-comment comment-id="t1_kq9" href="/r/Android/comments/1abc/comment/kq9/">""" +
+            """<h2><a href="/r/Android/comments/1abc/">Beta 2 is out</a></h2></shreddit-profile-comment>"""
+        val read = RedditParser.profileItems(page).single()
+        assertEquals("r/Android", read.authorName)
+        assertEquals("Beta 2 is out", read.quoted?.name)
+        card(read)
+        assertEquals("the header and the quote", 2, compose.onAllNodesWithText("r/Android", useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals("no @", 0, compose.onAllNodesWithText("@", substring = true, useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    // A saved post's quote holds the sub's name alone (SavedPost#checked, FollowedAccount.normalise).
+    // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/component/PostCard.kt#NameRow
+    @Test
+    fun aQuoteKeptWithoutItsPrefixIsWrittenWithIt() {
+        val written = listOf("linux" to "r/linux", "u/layla_dz" to "u/layla_dz", "r/books" to "r/books")
+        show {
+            Column { written.forEach { (handle, _) -> QuoteBlock(handle = handle, name = "Beta 2 is out", text = "", onClick = {}) } }
+        }
+        written.forEach { (_, name) -> assertEquals(name, 1, compose.onAllNodesWithText(name, useUnmergedTree = true).fetchSemanticsNodes().size) }
+        assertEquals("no @", 0, compose.onAllNodesWithText("@", substring = true, useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    // The same writing in the line above an answer.
+    @Test
+    fun anAnswerNamesItsAuthorWithoutAnAt() {
+        assertEquals("Replying to u/omar_k", latin.copy(kind = PostKind.REPLY, relatedHandle = "omar_k").contextLine())
     }
 
     // The post's own page: its title and body, a comment's text and its author.

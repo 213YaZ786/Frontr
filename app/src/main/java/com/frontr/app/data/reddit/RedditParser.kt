@@ -152,7 +152,8 @@ internal object RedditParser {
             publishedAtMillis = at?.let(::millis) ?: 0L,
             permalink = permalink,
             kind = PostKind.REPLY,
-            quoted = QuotedPost(handle = where.lowercase(), name = title, text = "", permalink = permalink)
+            // In Reddit's spelling, as the card's header names it (point 103).
+            quoted = QuotedPost(handle = where, name = title, text = "", permalink = permalink)
         )
     }
 

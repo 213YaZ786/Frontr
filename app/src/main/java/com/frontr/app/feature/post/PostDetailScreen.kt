@@ -682,21 +682,14 @@ private fun CommentNodeItem(visible: Boolean, content: @Composable () -> Unit) {
 }
 
 // Ported from Jerboa's calculateBorderColor: depth 0 has no line (the page's own colour), each deeper level takes the
-// next colour of the list, cycling. Jerboa's colorList is fixed colours; here it is the scheme's own roles, which read
-// on the page by day and by night: primary, tertiary, secondary, then their containers' "on" tones.
+// next colour of the list, cycling. Jerboa's colorList is fixed colours; here it is the scheme's three roles which read
+// on the page by day and by night (point 104).
 // Taken from Jerboa, AGPL-3.0: this part stays under AGPL-3.0.
 // https://github.com/LemmyNet/jerboa/blob/main/app/src/main/java/com/jerboa/ui/components/comment/CommentNode.kt#calculateBorderColor
 @Composable
 private fun calculateBorderColor(defaultBackground: Color, depth: Int): Color {
     val scheme = MaterialTheme.colorScheme
-    val colorList = listOf(
-        scheme.primary,
-        scheme.tertiary,
-        scheme.secondary,
-        scheme.onPrimaryContainer,
-        scheme.onTertiaryContainer,
-        scheme.onSecondaryContainer
-    )
+    val colorList = listOf(scheme.primary, scheme.tertiary, scheme.secondary)
     return if (depth == 0) {
         defaultBackground
     } else {

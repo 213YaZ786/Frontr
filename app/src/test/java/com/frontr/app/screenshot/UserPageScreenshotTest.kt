@@ -65,7 +65,7 @@ class UserPageScreenshotTest : ScreenshotBase() {
         publishedAtMillis = FIXED_NOW - 3 * 3_600_000L,
         permalink = "https://www.reddit.com/r/Android/comments/abc123/android_17_beta_2_is_out/comment/c1/",
         kind = PostKind.REPLY,
-        quoted = QuotedPost("r/android", "Android 17 beta 2 is out", "", "https://www.reddit.com/r/Android/comments/abc123/android_17_beta_2_is_out/comment/c1/")
+        quoted = QuotedPost("r/Android", "Android 17 beta 2 is out", "", "https://www.reddit.com/r/Android/comments/abc123/android_17_beta_2_is_out/comment/c1/")
     )
 
     private fun feed(posts: List<Post>) = Feed(

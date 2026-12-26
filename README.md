@@ -4,7 +4,7 @@
 
 Read public Reddit communities on Android, with no account, no tracking and no ads.
 
-## What you can do
+## What it does
 
 - **Follow subreddits** without a Reddit account. Your list stays on your phone.
 - **Add a subreddit** by typing its name, with or without r/, or by pasting a reddit.com link, even one copied from a Google search.
@@ -49,7 +49,9 @@ Each release gives the file's SHA-256 and the SHA-256 of the certificate that si
 
 Open **Settings > Activity log**, tap "Save to Downloads", and attach the file to an issue. It lists what the app asked Reddit and what came back. It contains no personal data beyond the subreddits you opened.
 
-Links are checked before they open, after [URLCheck](https://github.com/TrianguloY/URLCheck) (CC BY 4.0). The tracking rules are [ClearURLs](https://github.com/ClearURLs/Rules) (LGPL-3.0), the site names come from the [Public Suffix List](https://publicsuffix.org) (MPL-2.0), the shorteners that Expand opens come from the [URL shorteners list](https://github.com/PeterDaveHello/url-shorteners) by PeterDaveHello (CC BY-SA 4.0). The parser's fuzz test (a test, not part of the app) follows the PduFuzzTest of [vibb-launcher](https://github.com/palchrb/vibb-launcher) (GPL-3.0).
+## Thanks
+
+Links are checked before they open, after [URLCheck](https://github.com/TrianguloY/URLCheck) (CC BY 4.0). The tracking rules are [ClearURLs](https://github.com/ClearURLs/Rules) (LGPL-3.0), the site names come from the [Public Suffix List](https://publicsuffix.org) (MPL-2.0), the names written in look-alike letters are found by the rules of [Chromium](https://github.com/chromium/chromium) (BSD-3-Clause, Copyright 2017 The Chromium Authors), the shorteners that Expand opens come from the [URL shorteners list](https://github.com/PeterDaveHello/url-shorteners) by PeterDaveHello (CC BY-SA 4.0). The parser's fuzz test (a test, not part of the app) follows the PduFuzzTest of [vibb-launcher](https://github.com/palchrb/vibb-launcher) (GPL-3.0).
 
 Code is ported from [DoubleTapPlayerView](https://github.com/vkay94/DoubleTapPlayerView) (MIT, the player's double tap), [mpv-android](https://github.com/mpv-android/mpv-android) (MIT, the player's brightness and volume drags), [Bluesky](https://github.com/bluesky-social/social-app) (MIT, Share in the viewer, the search inside a community), [Fritter](https://github.com/jonjomckay/fritter) (MIT, the shape of the backup), [QuaX](https://github.com/Teskann/QuaX) (MIT, the Media grid), [Glide](https://github.com/bumptech/glide) (BSD-2-Clause and Apache-2.0, a picture's type read from its bytes), the [Android Open Source Project](https://source.android.com) (Apache-2.0, sending a text to a translator) and [Chucker](https://github.com/ChuckerTeam/chucker) (Apache-2.0, the id of each entry in the activity log).
 

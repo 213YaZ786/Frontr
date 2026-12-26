@@ -69,7 +69,7 @@ class NewPostNotifier(private val context: Context) {
         }
 
         val shownIds = shown.map { it.id }.toSet()
-        val all = (shown.map { Entry(it.id, it.publishedAtMillis, it.authorHandle, textOf(it)) } +
+        val all = (shown.map { Entry(it.id, it.publishedAtMillis, it.authorName, textOf(it)) } +
             earlier.filterNot { it.tag in shownIds })
             .sortedByDescending { it.whenMillis }
 
@@ -80,8 +80,8 @@ class NewPostNotifier(private val context: Context) {
         runCatching { manager.notify(SUMMARY_ID, summary(kept, extra = posts.size - shown.size)) }
     }
 
-    /** One post notification, as the summary needs it. */
-    private data class Entry(val tag: String, val whenMillis: Long, val handle: String, val text: String)
+    /** One post notification, as the summary needs it: [name] is "r/Android" or "u/name", as its title begins. */
+    private data class Entry(val tag: String, val whenMillis: Long, val name: String, val text: String)
 
     private fun postNotification(post: Post) =
         NotificationCompat.Builder(context, CHANNEL_ID)
@@ -90,7 +90,7 @@ class NewPostNotifier(private val context: Context) {
             .setCategory(NotificationCompat.CATEGORY_SOCIAL)
             .setWhen(post.publishedAtMillis)
             .setShowWhen(true)
-            .setContentTitle(post.authorName + (post.relatedHandle?.let { "  u/$it" } ?: ""))
+            .setContentTitle(post.authorName + (post.relatedHandle?.let { BY + it } ?: ""))
             .setContentText(textOf(post))
             .setStyle(NotificationCompat.BigTextStyle().bigText(textOf(post)))
             .setContentIntent(openPost(post))
@@ -104,18 +104,18 @@ class NewPostNotifier(private val context: Context) {
      * checks. [extra] counts posts of this check left to Home.
      */
     private fun summary(entries: List<Entry>, extra: Int): Notification {
-        val handles = entries.map { "r/${it.handle}" }.distinct()
+        val names = entries.map { it.name }.distinct()
         val from = when {
-            handles.isEmpty() -> "From the subreddits you follow"
-            handles.size == 1 -> "From ${handles[0]}"
-            handles.size == 2 -> "From ${handles[0]} and ${handles[1]}"
-            else -> "From ${handles[0]}, ${handles[1]} and ${handles.size - 2} more"
+            names.isEmpty() -> "From the subreddits you follow"
+            names.size == 1 -> "From ${names[0]}"
+            names.size == 2 -> "From ${names[0]} and ${names[1]}"
+            else -> "From ${names[0]}, ${names[1]} and ${names.size - 2} more"
         }
         val total = entries.size + extra
         val inbox = NotificationCompat.InboxStyle()
         entries.take(INBOX_LINES).forEach { entry ->
             val line = entry.text.lineSequence().firstOrNull { it.isNotBlank() } ?: "Posted media"
-            inbox.addLine("r/${entry.handle}  $line")
+            inbox.addLine("${entry.name}  $line")
         }
         if (total > INBOX_LINES) inbox.setSummaryText("${total - INBOX_LINES} more in Home")
 
@@ -145,7 +145,7 @@ class NewPostNotifier(private val context: Context) {
             Entry(
                 tag = sbn.tag,
                 whenMillis = sbn.notification.`when`,
-                handle = title.substringAfterLast("@", "").trim(),
+                name = title.substringBefore(BY),
                 text = extras.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString().orEmpty()
             )
         }
@@ -194,6 +194,9 @@ class NewPostNotifier(private val context: Context) {
     companion object {
         const val CHANNEL_ID = "new-posts"
         private const val GROUP = "com.frontr.app.NEW_POSTS"
+
+        /** In a post's title, between its community and its author: the summary reads the community back before it. */
+        private const val BY = "  u/"
 
         /** The summary. */
         private const val SUMMARY_ID = 1

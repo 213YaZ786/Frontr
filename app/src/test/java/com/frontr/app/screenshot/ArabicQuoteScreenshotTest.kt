@@ -41,7 +41,7 @@ import org.robolectric.annotation.GraphicsMode
  * layout (post_card_arabic_quote) and in a right-to-left one, an Arabic phone (post_card_arabic_quote_rtl): an Arabic
  * comment quoting an Arabic title, a Latin comment quoting a long Arabic title in a sub with a long name (the title stops
  * at 70 % of the row, the sub is cut first), and a Latin comment quoting a thread whose title the page did not give (its
- * handle alone). Every "@r/sub" reads from the left in both layouts. Each on a phone and a tablet by day and by night,
+ * handle alone). Every "r/sub" reads from the left in both layouts. Each on a phone and a tablet by day and by night,
  * then at 200 % text and on a 360 dp phone.
  */
 @RunWith(AndroidJUnit4::class)
@@ -79,7 +79,7 @@ class ArabicQuoteScreenshotTest : ScreenshotBase() {
             publishedAtMillis = FIXED_NOW - hoursAgo * 60 * 60 * 1000L,
             permalink = permalink,
             kind = PostKind.REPLY,
-            quoted = QuotedPost(handle = where.lowercase(), name = title, text = "", permalink = permalink),
+            quoted = QuotedPost(handle = where, name = title, text = "", permalink = permalink),
             stats = PostStats(likes = 12)
         )
     }

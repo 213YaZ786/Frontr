@@ -720,8 +720,8 @@ internal fun QuoteBlock(
 
 // The quote's header as Bluesky's PostMeta lays out a post's author (point 86, MTGA's point 81, LinkedOut's 72): the name
 // and the handle are two Texts in a row (a.flex_row, a.align_end), so each takes the direction of its own first strong
-// letter: an Arabic name reads from the right and "@handle" stays whole beside it, where one Text "name  @handle" turned
-// the whole line right to left. Reddit's quote names the thread's title in the name's place and its sub or profile as
+// letter: an Arabic name reads from the right and "r/name" stays whole beside it, where one Text of the two turned the
+// whole line right to left. Reddit's quote names the thread's title in the name's place and its sub or profile as
 // the handle (RedditParser.profileComment). The name is measured first and never shrinks (a.flex_shrink_0) up to 70 % of
 // the row (maxWidth: '70%'), the handle takes the rest and shrinks first (flexShrink: 10), each on one line
 // (numberOfLines={1}) with an ellipsis. PostMeta writes the handle as the display name when there is none
@@ -752,8 +752,13 @@ internal fun QuoteBlock(
 private fun PostMeta(handle: String, displayName: String, modifier: Modifier = Modifier) {
     val style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Content)
     val color = MaterialTheme.colorScheme.onSurfaceVariant
+    // Written as the card's own header writes a community or an author, "r/name" or "u/name" (point 103). A saved post's
+    // quote holds the community's name alone.
+    // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/component/PostCard.kt#NameRow
+    // not ported: NameRow (in app/src/main/java/com/frontr/app/ui/component/PostCard.kt#NameRow)
+    val author = if (handle.isBlank() || handle.startsWith("r/") || handle.startsWith("u/")) handle else "r/$handle"
     if (displayName.isBlank()) {
-        Text("@$handle", style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
+        Text(author, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = modifier)
         return
     }
     BoxWithConstraints(modifier) {
@@ -770,7 +775,7 @@ private fun PostMeta(handle: String, displayName: String, modifier: Modifier = M
                 modifier = Modifier.alignByBaseline().widthIn(max = maxNameWidth)
             )
             Text(
-                "@$handle",
+                author,
                 style = style,
                 color = color,
                 maxLines = 1,
@@ -954,7 +959,7 @@ private fun Stat(icon: androidx.compose.ui.graphics.vector.ImageVector, value: I
 internal fun Post.contextLine(): String? = when {
     isPinned -> "Pinned"
     kind == PostKind.REPOST -> relatedHandle?.let { "Reposted by $it" } ?: "Repost"
-    kind == PostKind.REPLY -> relatedHandle?.let { "Replying to @$it" } ?: "Reply"
+    kind == PostKind.REPLY -> relatedHandle?.let { "Replying to u/$it" } ?: "Reply"
     else -> null
 }
 

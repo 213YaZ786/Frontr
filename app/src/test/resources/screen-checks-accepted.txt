@@ -9,7 +9,7 @@ ground | error_panel | no text, no role | the community's banner runs edge to ed
 ground | user_page | no text, no role | the user's banner runs edge to edge, as on Reddit
 target | * | u/ | a name in a line of text, its tap kept exact: widened, it takes the community's above it or the comment's fold
 cut | * | u/ | a post's author line stays on one line, as Bluesky's PostMeta
-cut | * | @ | a quote's author line stays on one line, as Bluesky's PostMeta
+cut | post_card_arabic_quote | r/ | a quote's author line stays on one line, as Bluesky's PostMeta
 cut | post_card_arabic_quote | معرض الخط العربي | a quote's author line stays on one line, as Bluesky's PostMeta
 cut | post_card_arabic_quote | افتتاح مكتبة جديدة | a quote's author line stays on one line, as Bluesky's PostMeta
 cut | post_card_arabic_quote | Read this before the we | the card goes on past the end of the window, a scroll shows it
@@ -46,6 +46,10 @@ cut | home_top_pull_draft | * | a draft drawn in its test, not the app's page
 cut | muted_words_dialog_draft | * | a draft drawn in its test, not the app's page
 ground | muted_words_duration_draft | * | a draft drawn in its test, not the app's page
 cut | pull_dots | * | a draft drawn in its test, not the app's page
+out | scroll_full_screen_media_draft | Back | a draft: its bar folded by hand over a list too short to scroll
+out | scroll_full_screen_media_back_draft | Back | a draft: its bar half folded by hand over a list too short to scroll
+out | up_button_arrow_draft | A r/Android | a draft: its cards moved up 96 dp by hand, no list under them scrolls
+out | up_button_new_draft | A r/Android | a draft: its cards moved up 96 dp by hand, no list under them scrolls
 cut | pull_original_draft | * | a draft drawn in its test, not the app's page
 ground | sub_header | * | a draft drawn in its test, not the app's page
 cut | sub_header_long_draft | * | a draft drawn in its test, not the app's page

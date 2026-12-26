@@ -2,13 +2,12 @@ New
 A community's page has a Media grid and its own search.
 Translate a post or a comment with Language.
 Back up everything in one file.
-Share from the viewer.
 Long press a community for its actions.
 Left-handed buttons.
 A setting, off by default, shows sensitive communities.
 
 Fixes
-No text stays black at night.
+Text and icons read well by day and by night.
 Muted words fold comments and search results too.
 A video with sound pauses your music.
 The activity log no longer closes the app.
