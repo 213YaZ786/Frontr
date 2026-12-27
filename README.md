@@ -4,6 +4,8 @@
 
 Read public Reddit communities on Android, with no account, no tracking and no ads.
 
+<img src="fastlane/metadata/android/en-US/images/demo.webp" width="270" alt="Frontr filmed on a phone">
+
 ## What it does
 
 - **Follow subreddits** without a Reddit account. Your list stays on your phone.
